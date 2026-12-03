@@ -7,9 +7,12 @@ MEVORA — O‘zbekiston bozorida quritilgan mevalar va yong‘oqlar bo‘yicha 
 - FastAPI + SQLAlchemy backend.
 - PostgreSQL uchun DATABASE_URL qo‘llab-quvvatlanadi; lokal rejimda SQLite.
 - Mijoz telefon/parol bilan ro‘yxatdan o‘tishi va kirishi mavjud.
-- Mahsulot va buyurtma modellari hozircha bitta umumiy katalog/do‘kon oqimiga moslangan.
-- Admin mahsulotlar va buyurtmalarni boshqaradi.
-- Premium landing page mavjud, ammo sotuvchi kabineti, sotuvchiga tegishli mahsulotlar, ko‘p sotuvchili buyurtma taqsimoti va avtomatik xabarnomalar backendda hali to‘liq yo‘q.
+- Sotuvchi profili, telefon/parol bilan login, do‘kon tasdig‘i va sotuvchiga tegishli mahsulot e’lonlari qo‘shildi.
+- Sotuvchi kabineti `/seller` sahifasida ishlaydi; admin panelida sotuvchilar va e’lonlarni moderatsiya qilish oynalari bor.
+- Sotuvchi arizasi va e’lon holati o‘zgarganda kabinet ichida avtomatik bildirishnoma yaratiladi.
+- Eski products jadvaliga `seller_id` va `approval_status` ustunlari moslik migratsiyasi bilan qo‘shiladi; eski ma’lumotlar saqlanadi.
+- Premium landing page sotuvchi kabinetiga ulanadi.
+- Ko‘p sotuvchili buyurtma ajratish, Telegram/SMS xabarlari va onlayn to‘lov hali ulanmagan.
 - To‘lov provayderi ulanmagan. Xaridor puli platformada ushlab turiladi deb hozircha va’da qilinmasin.
 
 ## Amalga oshirish bosqichlari
@@ -54,5 +57,8 @@ MEVORA — O‘zbekiston bozorida quritilgan mevalar va yong‘oqlar bo‘yicha 
 - MEVORA xaridor pulini qabul qilib ushlab turishi yoki sotuvchiga chiqarishi to‘lov provayderi va qonuniy model tasdiqlanmaguncha yoqilmasin.
 - Avtomatik reyting sotuvchilarni yashirincha jazolamasin; mezonlar tushunarli bo‘lsin va admin nazorati bo‘lsin.
 
-## Birinchi texnik vazifa
-Seller model + role-based authentication + seller-owned product CRUD ni mavjud mijoz/admin oqimlarini buzmasdan qo‘shish. Buning uchun DB migratsiyasi va regressiya testlari birga yoziladi.
+## Birinchi texnik vazifa — ishlab chiqildi (alohida branch)
+`feature/marketplace-automation-foundation` tarmog‘ida seller model, seller autentifikatsiyasi, seller-owned product CRUD, admin moderatsiyasi, sotuvchi kabineti va ichki bildirishnomalar yozildi. Eski bazalar uchun schema mosligi, regressiya testlari va GitHub Actions test workflow qo‘shildi.
+
+## Keyingi texnik vazifa
+Buyurtmalarni sotuvchilar bo‘yicha ajratish, xaridorning buyurtma tarixi va yetkazib berilganini tasdiqlash, shundan keyin Telegram xabarnomalari va to‘lov provayderi integratsiyasini alohida ishlab chiqish.
