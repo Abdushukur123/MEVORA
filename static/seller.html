@@ -89,7 +89,8 @@
 const $ = (selector) => document.querySelector(selector);
 const tokenKey = "mevora_seller_token";
 let seller = null;
-let products = [];\nlet sellerOrders = [];
+let products = [];
+let sellerOrders = [];
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({
