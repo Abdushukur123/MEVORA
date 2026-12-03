@@ -929,12 +929,13 @@ def update_seller_order(
     siblings = db.query(SellerOrder).filter(SellerOrder.order_id == seller_order.order_id).all()
     active_parts = [item for item in siblings if item.status != "Bekor qilindi"]
     if not active_parts:
-        # Return any legacy/admin-managed lines in the same mixed order.
-        for line in json.loads(parent.items_json):
-            if line.get("seller_id") is None:
-                product = db.get(Product, int(line["product_id"]))
-                if product:
-                    product.stock += float(line["quantity"])
+        if parent.status != "Bekor qilindi":
+            # Return any legacy/admin-managed lines in the same mixed order once.
+            for line in json.loads(parent.items_json):
+                if line.get("seller_id") is None:
+                    product = db.get(Product, int(line["product_id"]))
+                    if product:
+                        product.stock += float(line["quantity"])
         parent.status = "Bekor qilindi"
     elif all(item.status == "Yetkazildi" for item in active_parts):
         parent.status = "Yetkazildi"
@@ -1000,15 +1001,14 @@ def set_order_status(oid: int, status: str, db: Session = Depends(get_db)):
                     product = db.get(Product, int(line["product_id"]))
                     if product:
                         product.stock += float(line["quantity"])
-    order.status = status
-    # Admin override updates all seller parts so buyer tracking stays consistent.
-    for seller_part in seller_parts:
-        seller_part.status = status
-    if status == "Bekor qilindi":
         for line in json.loads(order.items_json):
             if line.get("seller_id") is None:
                 product = db.get(Product, int(line["product_id"]))
                 if product:
                     product.stock += float(line["quantity"])
+    order.status = status
+    # Admin override updates all seller parts so buyer tracking stays consistent.
+    for seller_part in seller_parts:
+        seller_part.status = status
     db.commit()
     return {"ok": True}
