@@ -8,13 +8,14 @@ from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
 from .database import get_db
-from .models import Seller
+from .models import Customer, Seller
 
 load_dotenv()
 
 ALGORITHM = "HS256"
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/login")
 seller_oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/seller/login")
+customer_oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/customer/login")
 
 
 def _secret_key() -> str:
@@ -54,6 +55,28 @@ def require_admin(token: str = Depends(oauth2_scheme)):
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Admin login talab qilinadi",
         )
+
+
+def get_current_customer(
+    token: str = Depends(customer_oauth2_scheme),
+    db: Session = Depends(get_db),
+) -> Customer:
+    try:
+        payload = jwt.decode(token, _secret_key(), algorithms=[ALGORITHM])
+        if payload.get("role") != "customer":
+            raise ValueError("invalid role")
+        customer_id = int(payload.get("sub", ""))
+    except (JWTError, ValueError, TypeError, RuntimeError):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Xaridor akkauntiga qayta kiring",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    customer = db.get(Customer, customer_id)
+    if not customer:
+        raise HTTPException(status_code=401, detail="Xaridor akkaunti topilmadi")
+    return customer
 
 
 def get_current_seller(
