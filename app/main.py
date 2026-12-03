@@ -911,12 +911,28 @@ def update_seller_order(
     seller_order = db.get(SellerOrder, seller_order_id)
     if not seller_order or seller_order.seller_id != seller.id:
         raise HTTPException(404, "Buyurtma topilmadi")
+    if seller_order.status == "Bekor qilindi" and status != "Bekor qilindi":
+        raise HTTPException(409, "Bekor qilingan buyurtmani qayta faollashtirib bo‘lmaydi")
+
+    previous_status = seller_order.status
+    if status == "Bekor qilindi" and previous_status != "Bekor qilindi":
+        for line in json.loads(seller_order.items_json):
+            product = db.get(Product, int(line["product_id"]))
+            if product:
+                product.stock += float(line["quantity"])
+
     seller_order.status = status
     parent = db.get(Order, seller_order.order_id)
     siblings = db.query(SellerOrder).filter(SellerOrder.order_id == seller_order.order_id).all()
     if siblings and all(item.status == "Yetkazildi" for item in siblings):
         parent.status = "Yetkazildi"
     elif siblings and all(item.status == "Bekor qilindi" for item in siblings):
+        # Return any legacy/admin-managed lines in the same mixed order.
+        for line in json.loads(parent.items_json):
+            if line.get("seller_id") is None:
+                product = db.get(Product, int(line["product_id"]))
+                if product:
+                    product.stock += float(line["quantity"])
         parent.status = "Bekor qilindi"
     else:
         parent.status = "Jarayonda"
@@ -970,9 +986,25 @@ def set_order_status(oid: int, status: str, db: Session = Depends(get_db)):
     ]
     if status not in allowed:
         raise HTTPException(400, "Status xato")
+    if order.status == "Bekor qilindi" and status != "Bekor qilindi":
+        raise HTTPException(409, "Bekor qilingan buyurtmani qayta faollashtirib bo‘lmaydi")
+    seller_parts = db.query(SellerOrder).filter(SellerOrder.order_id == order.id).all()
+    if status == "Bekor qilindi" and order.status != "Bekor qilindi":
+        for seller_part in seller_parts:
+            if seller_part.status != "Bekor qilindi":
+                for line in json.loads(seller_part.items_json):
+                    product = db.get(Product, int(line["product_id"]))
+                    if product:
+                        product.stock += float(line["quantity"])
     order.status = status
     # Admin override updates all seller parts so buyer tracking stays consistent.
-    for seller_order in db.query(SellerOrder).filter(SellerOrder.order_id == order.id).all():
-        seller_order.status = status
+    for seller_part in seller_parts:
+        seller_part.status = status
+    if status == "Bekor qilindi":
+        for line in json.loads(order.items_json):
+            if line.get("seller_id") is None:
+                product = db.get(Product, int(line["product_id"]))
+                if product:
+                    product.stock += float(line["quantity"])
     db.commit()
     return {"ok": True}
