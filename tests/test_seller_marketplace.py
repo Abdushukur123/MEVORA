@@ -180,3 +180,78 @@ def test_seller_moderation_and_product_ownership(client: TestClient):
         headers=second_headers,
     )
     assert hidden.status_code == 404
+
+def test_checkout_splits_seller_order_and_allows_delivery_confirmation(client: TestClient):
+    admin = admin_headers(client)
+    registered = register_seller(client, "Mayiz Diyor", "+998901110033")
+    seller_id = registered["seller"]["id"]
+    seller_headers = {"Authorization": f"Bearer {registered['access_token']}"}
+
+    client.patch(
+        f"/api/admin/sellers/{seller_id}?status=approved",
+        headers=admin,
+    )
+    created = client.post(
+        "/api/seller/products",
+        headers=seller_headers,
+        json={
+            "name": "Toza qora mayiz",
+            "category": "Mayiz",
+            "unit": "kg",
+            "retail_price": 50000,
+            "wholesale_price": 43000,
+            "stock": 5,
+        },
+    )
+    product_id = created.json()["id"]
+    client.patch(
+        f"/api/admin/listings/{product_id}/moderation?status=approved",
+        headers=admin,
+    )
+
+    order_payload = {
+        "customer_name": "Test Buyer",
+        "phone": "+998901234567",
+        "address": "Toshkent shahri, Chilonzor tumani, 12-uy",
+        "price_type": "retail",
+        "items": [
+            {"product_id": product_id, "quantity": 2},
+            {"product_id": product_id, "quantity": 4},
+        ],
+    }
+    # Duplicate lines must be combined before checking stock.
+    oversell = client.post("/api/orders", json=order_payload)
+    assert oversell.status_code == 400
+    assert "yetarli mahsulot" in oversell.json()["detail"]
+
+    order_payload["items"] = [{"product_id": product_id, "quantity": 2.5}]
+    placed = client.post("/api/orders", json=order_payload)
+    assert placed.status_code == 200
+    order_id = placed.json()["order_id"]
+    assert placed.json()["payment_status"] == "not_connected"
+
+    seller_orders = client.get("/api/seller/orders", headers=seller_headers)
+    assert seller_orders.status_code == 200
+    seller_order = seller_orders.json()[0]
+    assert seller_order["order_id"] == order_id
+    assert seller_order["items"][0]["quantity"] == 2.5
+
+    changed = client.patch(
+        f"/api/seller/orders/{seller_order['id']}?status=Yetkazildi",
+        headers=seller_headers,
+    )
+    assert changed.status_code == 200
+
+    tracked = client.get(
+        f"/api/orders/{order_id}/track",
+        params={"phone": "+998901234567"},
+    )
+    assert tracked.status_code == 200
+    assert tracked.json()["seller_orders"][0]["status"] == "Yetkazildi"
+
+    confirmed = client.post(
+        f"/api/orders/{order_id}/confirm",
+        params={"phone": "+998901234567"},
+    )
+    assert confirmed.status_code == 200
+    assert confirmed.json()["status"] == "Xaridor tasdiqladi"
