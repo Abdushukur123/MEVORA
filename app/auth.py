@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 from dotenv import load_dotenv
 from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer, OAuth2PasswordBearer
 from jose import JWTError, jwt
 from sqlalchemy.orm import Session
 
@@ -16,6 +16,7 @@ ALGORITHM = "HS256"
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/login")
 seller_oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/seller/login")
 customer_oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/customer/login")
+optional_customer_bearer = HTTPBearer(auto_error=False)
 
 
 def _secret_key() -> str:
@@ -55,6 +56,29 @@ def require_admin(token: str = Depends(oauth2_scheme)):
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Admin login talab qilinadi",
         )
+
+
+def get_optional_customer(
+    credentials: HTTPAuthorizationCredentials | None = Depends(optional_customer_bearer),
+    db: Session = Depends(get_db),
+) -> Customer | None:
+    if credentials is None:
+        return None
+    try:
+        payload = jwt.decode(credentials.credentials, _secret_key(), algorithms=[ALGORITHM])
+        if payload.get("role") != "customer":
+            raise ValueError("invalid role")
+        customer_id = int(payload.get("sub", ""))
+    except (JWTError, ValueError, TypeError, RuntimeError):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Xaridor akkauntiga qayta kiring",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    customer = db.get(Customer, customer_id)
+    if not customer:
+        raise HTTPException(status_code=401, detail="Xaridor akkaunti topilmadi")
+    return customer
 
 
 def get_current_customer(
