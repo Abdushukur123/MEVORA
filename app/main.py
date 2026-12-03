@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 load_dotenv()
 
 from .database import Base, engine, get_db
-from .models import Customer, Order, Product, Seller, SellerNotification
+from .models import Customer, Order, Product, Seller, SellerNotification, SellerOrder
 from .auth import (
     get_current_seller,
     make_seller_token,
@@ -172,23 +172,41 @@ def product_dict(product: Product) -> dict:
 
 @app.on_event("startup")
 def seed() -> None:
-    # Legacy demo items are retained for backward compatibility.
+    # Demo catalogue records are clearly labelled as examples; real seller offers
+    # are submitted through the seller portal and must pass moderation.
     from .database import SessionLocal
 
     db = SessionLocal()
     try:
-        if db.query(Product).count() == 0:
-            samples = [
-                ("Turshak premium", "Quritilgan o‘rik", "kg", 68000, 59000),
-                ("Qora mayiz", "Mayiz", "kg", 52000, 45000),
-                ("Sariq mayiz", "Mayiz", "kg", 48000, 42000),
-                ("Quritilgan olxo‘ri", "Quritilgan mevalar", "kg", 60000, 52000),
-                ("Bodom mag‘zi", "Yong‘oqlar", "kg", 115000, 102000),
-                ("Pista", "Yong‘oqlar", "kg", 145000, 130000),
-                ("Quritilgan anjir", "Quritilgan mevalar", "kg", 95000, 84000),
-                ("Xurmo qadoq", "Qadoqlangan mahsulot", "dona", 35000, 30000),
-            ]
-            for name, category, unit, retail, wholesale in samples:
+        samples = [
+            ("Turshak premium", "Quritilgan o‘rik", "kg", 68000, 59000),
+            ("Qora mayiz", "Mayiz", "kg", 52000, 45000),
+            ("Sariq mayiz", "Mayiz", "kg", 48000, 42000),
+            ("Oq mayiz", "Mayiz", "kg", 55000, 48000),
+            ("Quritilgan olxo‘ri", "Quritilgan mevalar", "kg", 60000, 52000),
+            ("Quritilgan anjir", "Quritilgan mevalar", "kg", 95000, 84000),
+            ("Quritilgan xurmo", "Quritilgan mevalar", "kg", 72000, 64000),
+            ("Quritilgan olma", "Quritilgan mevalar", "kg", 58000, 50000),
+            ("Quritilgan nok", "Quritilgan mevalar", "kg", 65000, 57000),
+            ("Quritilgan shaftoli", "Quritilgan mevalar", "kg", 70000, 61000),
+            ("Quritilgan gilos", "Quritilgan mevalar", "kg", 115000, 100000),
+            ("Quritilgan olcha", "Quritilgan mevalar", "kg", 105000, 92000),
+            ("Quritilgan banan", "Quritilgan mevalar", "kg", 88000, 76000),
+            ("Quritilgan mango", "Quritilgan mevalar", "kg", 135000, 120000),
+            ("Quritilgan ananas", "Quritilgan mevalar", "kg", 145000, 128000),
+            ("Bodom mag‘zi", "Yong‘oqlar", "kg", 115000, 102000),
+            ("Pista", "Yong‘oqlar", "kg", 145000, 130000),
+            ("Yong‘oq mag‘zi", "Yong‘oqlar", "kg", 125000, 110000),
+            ("Funduk", "Yong‘oqlar", "kg", 160000, 145000),
+            ("Keshyu", "Yong‘oqlar", "kg", 155000, 138000),
+            ("Yer yong‘oq", "Yong‘oqlar", "kg", 42000, 36000),
+            ("Xurmo qadoq", "Qadoqlangan mahsulot", "dona", 35000, 30000),
+        ]
+        existing_names = {
+            row[0] for row in db.query(Product.name).filter(Product.seller_id.is_(None)).all()
+        }
+        for name, category, unit, retail, wholesale in samples:
+            if name not in existing_names:
                 db.add(
                     Product(
                         name=name,
@@ -196,11 +214,11 @@ def seed() -> None:
                         unit=unit,
                         retail_price=retail,
                         wholesale_price=wholesale,
-                        description="MEVORA demo mahsuloti. Narxlar namuna uchun.",
+                        description="MEVORA namunaviy katalogi. Bu narxlarni admin haqiqiy takliflar bilan almashtirishi kerak.",
                         approval_status="approved",
                     )
                 )
-            db.commit()
+        db.commit()
     finally:
         db.close()
 
@@ -664,7 +682,9 @@ def create_order(data: OrderIn, db: Session = Depends(get_db)):
         raise HTTPException(400, "Narx turi xato")
 
     normalized = []
-    total = 0
+    seller_groups: dict[int, list[dict]] = {}
+    total = 0.0
+    touched_products: list[tuple[Product, float]] = []
     for item in data.items:
         try:
             product = db.get(Product, int(item.get("product_id", 0)))
@@ -679,30 +699,34 @@ def create_order(data: OrderIn, db: Session = Depends(get_db)):
             or quantity > 1000
         ):
             raise HTTPException(400, "Savatdagi mahsulot yoki miqdor xato")
+        if product.unit == "dona" and not quantity.is_integer():
+            raise HTTPException(400, f"{product.name}: dona mahsulot butun son bilan olinadi")
         if product.seller_id is not None:
             seller = db.get(Seller, product.seller_id)
             if not seller or seller.status != "approved":
                 raise HTTPException(400, "Sotuvchi hozirda faol emas")
         if quantity > product.stock:
             raise HTTPException(400, f"{product.name}: omborda yetarli mahsulot yo‘q")
-        price = (
-            product.wholesale_price
-            if data.price_type == "wholesale"
-            else product.retail_price
-        )
+
+        price = product.wholesale_price if data.price_type == "wholesale" else product.retail_price
         line_total = round(price * quantity, 2)
         total += line_total
-        normalized.append(
-            {
-                "product_id": product.id,
-                "name": product.name,
-                "seller_id": product.seller_id,
-                "unit": product.unit,
-                "quantity": quantity,
-                "unit_price": price,
-                "line_total": line_total,
-            }
-        )
+        line = {
+            "product_id": product.id,
+            "name": product.name,
+            "seller_id": product.seller_id,
+            "unit": product.unit,
+            "quantity": quantity,
+            "unit_price": price,
+            "line_total": line_total,
+        }
+        normalized.append(line)
+        if product.seller_id is not None:
+            seller_groups.setdefault(product.seller_id, []).append(line)
+        touched_products.append((product, quantity))
+
+    if not normalized:
+        raise HTTPException(400, "Savat bo‘sh")
 
     order = Order(
         customer_name=data.customer_name.strip(),
@@ -713,9 +737,146 @@ def create_order(data: OrderIn, db: Session = Depends(get_db)):
         price_type=data.price_type,
     )
     db.add(order)
+    try:
+        db.flush()
+        for seller_id, lines in seller_groups.items():
+            seller_total = round(sum(line["line_total"] for line in lines), 2)
+            db.add(
+                SellerOrder(
+                    order_id=order.id,
+                    seller_id=seller_id,
+                    items_json=json.dumps(lines, ensure_ascii=False),
+                    total=seller_total,
+                    status="Yangi",
+                )
+            )
+            notify_seller(
+                db,
+                seller_id,
+                f"Yangi buyurtma #{order.id}",
+                f"Sizning do‘koningizdan {len(lines)} ta mahsulot buyurtma qilindi. Buyurtmani kabinetdan ko‘ring.",
+                "new_order",
+            )
+        for product, quantity in touched_products:
+            product.stock -= quantity
+        db.commit()
+        db.refresh(order)
+    except Exception:
+        db.rollback()
+        raise
+    return {
+        "ok": True,
+        "order_id": order.id,
+        "total": order.total,
+        "payment_status": "not_connected",
+        "message": "Buyurtma qabul qilindi. Onlayn to‘lov hali ulanmagan; to‘lov va yetkazish shartlari MEVORA orqali kelishiladi.",
+    }
+
+
+@app.get("/api/orders/{order_id}/track")
+def track_order(order_id: int, phone: str, db: Session = Depends(get_db)):
+    order = db.get(Order, order_id)
+    if not order:
+        raise HTTPException(404, "Buyurtma topilmadi")
+    supplied = "".join(ch for ch in phone if ch.isdigit())
+    actual = "".join(ch for ch in order.phone if ch.isdigit())
+    if len(supplied) < 9 or supplied != actual:
+        raise HTTPException(404, "Buyurtma topilmadi yoki telefon raqam mos emas")
+    suborders = db.query(SellerOrder).filter(SellerOrder.order_id == order.id).all()
+    seller_statuses = []
+    for item in suborders:
+        owner = db.get(Seller, item.seller_id)
+        seller_statuses.append(
+            {"seller": owner.shop_name if owner else "Sotuvchi", "status": item.status, "total": item.total}
+        )
+    return {
+        "order_id": order.id,
+        "customer_name": order.customer_name,
+        "total": order.total,
+        "status": order.status,
+        "payment_status": "not_connected",
+        "items": json.loads(order.items_json),
+        "seller_orders": seller_statuses,
+    }
+
+
+@app.post("/api/orders/{order_id}/confirm")
+def confirm_order_received(order_id: int, phone: str, db: Session = Depends(get_db)):
+    order = db.get(Order, order_id)
+    if not order:
+        raise HTTPException(404, "Buyurtma topilmadi")
+    supplied = "".join(ch for ch in phone if ch.isdigit())
+    actual = "".join(ch for ch in order.phone if ch.isdigit())
+    if len(supplied) < 9 or supplied != actual:
+        raise HTTPException(404, "Buyurtma topilmadi yoki telefon raqam mos emas")
+    suborders = db.query(SellerOrder).filter(SellerOrder.order_id == order.id).all()
+    if suborders and any(item.status != "Yetkazildi" for item in suborders):
+        raise HTTPException(409, "Barcha sotuvchilar buyurtmani yetkazganidan keyin tasdiqlash mumkin")
+    if not suborders and order.status != "Yetkazildi":
+        raise HTTPException(409, "Buyurtma yetkazilgan holatga o‘tmagan")
+    order.status = "Xaridor tasdiqladi"
     db.commit()
-    db.refresh(order)
-    return {"ok": True, "order_id": order.id, "total": order.total}
+    return {
+        "ok": True,
+        "status": order.status,
+        "message": "Qabul qilinganligi qayd etildi. Bu belgi to‘lov o‘tkazilganini anglatmaydi.",
+    }
+
+
+@app.get("/api/seller/orders")
+def seller_orders(
+    seller: Seller = Depends(get_current_seller),
+    db: Session = Depends(get_db),
+):
+    rows = (
+        db.query(SellerOrder)
+        .filter(SellerOrder.seller_id == seller.id)
+        .order_by(SellerOrder.id.desc())
+        .all()
+    )
+    result = []
+    for item in rows:
+        parent = db.get(Order, item.order_id)
+        if not parent:
+            continue
+        result.append({
+            "id": item.id,
+            "order_id": item.order_id,
+            "customer_name": parent.customer_name,
+            "phone": parent.phone,
+            "address": parent.address,
+            "items": json.loads(item.items_json),
+            "total": item.total,
+            "status": item.status,
+            "created_at": item.created_at.isoformat(),
+        })
+    return result
+
+
+@app.patch("/api/seller/orders/{seller_order_id}")
+def update_seller_order(
+    seller_order_id: int,
+    status: str,
+    seller: Seller = Depends(require_approved_seller),
+    db: Session = Depends(get_db),
+):
+    allowed = {"Qabul qilindi", "Tayyorlanmoqda", "Kuryerga berildi", "Yo‘lda", "Yetkazildi", "Bekor qilindi"}
+    if status not in allowed:
+        raise HTTPException(400, "Buyurtma holati noto‘g‘ri")
+    seller_order = db.get(SellerOrder, seller_order_id)
+    if not seller_order or seller_order.seller_id != seller.id:
+        raise HTTPException(404, "Buyurtma topilmadi")
+    seller_order.status = status
+    parent = db.get(Order, seller_order.order_id)
+    siblings = db.query(SellerOrder).filter(SellerOrder.order_id == seller_order.order_id).all()
+    if siblings and all(item.status == "Yetkazildi" for item in siblings):
+        parent.status = "Yetkazildi"
+    elif siblings and all(item.status == "Bekor qilindi" for item in siblings):
+        parent.status = "Bekor qilindi"
+    else:
+        parent.status = "Jarayonda"
+    db.commit()
+    return {"ok": True, "status": seller_order.status}
 
 
 @app.get("/api/admin/orders", dependencies=[Depends(require_admin)])
