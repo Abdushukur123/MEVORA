@@ -498,8 +498,20 @@ async def process_callback(
         elif payload.startswith("add:"):
             _, product_id, raw_qty = payload.split(":", 2)
             qty = float(raw_qty)
+            products = await api_request(client, "GET", "/api/products")
+            product = next((item for item in products if str(item["id"]) == product_id), None)
+            if not product or qty <= 0:
+                await answer_callback(client, callback_id, "Mahsulot topilmadi")
+                return
+            if product.get("unit") == "dona" and not qty.is_integer():
+                await answer_callback(client, callback_id, "Dona mahsulot butun miqdorda olinadi")
+                return
             cart = data.setdefault("cart", {})
-            cart[product_id] = float(cart.get(product_id, 0)) + qty
+            new_quantity = float(cart.get(product_id, 0)) + qty
+            if new_quantity > float(product.get("stock", 0)):
+                await answer_callback(client, callback_id, "Omborda yetarli mahsulot yo‘q")
+                return
+            cart[product_id] = new_quantity
             save_state(user_id, chat_id, data, "idle")
             await answer_callback(client, callback_id, "Savatga qo‘shildi")
             await send_message(client, chat_id, "✅ Mahsulot savatga qo‘shildi.", MAIN_KEYBOARD)
@@ -519,7 +531,13 @@ async def process_callback(
                 step = 0.5 if item.get("unit") == "kg" else 1
                 current = float(cart.get(product_id, 0))
                 if action == "plus":
-                    cart[product_id] = current + step
+                    next_quantity = current + step
+                    if item.get("unit") == "dona" and not next_quantity.is_integer():
+                        next_quantity = float(round(next_quantity))
+                    if next_quantity > float(item.get("stock", 0)):
+                        await answer_callback(client, callback_id, "Omborda yetarli mahsulot yo‘q")
+                        return
+                    cart[product_id] = next_quantity
                 elif action == "minus":
                     current -= step
                     if current <= 0:
