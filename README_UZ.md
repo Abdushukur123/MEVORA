@@ -120,3 +120,13 @@ py bot.py
 
 ## Buyurtma va to‘lov holati
 Sotuvchilar faqat o‘zlariga tegishli buyurtma qismini ko‘radi va holatini yangilaydi. Xaridor barcha sotuvchilar “Yetkazildi” belgilaganidan keyin qabul qilinganini tasdiqlashi mumkin. Bu tasdiq pul sotuvchiga o‘tkazildi degani emas. Haqiqiy escrow/split-payment uchun mos to‘lov provayderi va qonuniy hisob-kitob modeli ulanmaguncha pul ushlab turish va avtomatik payout faollashtirilmaydi.
+
+## Xaridor kabineti
+- Saytdagi `/buyer` manzilda xaridor ro‘yxatdan o‘tadi yoki telefon/parol bilan kiradi.
+- Kabinetda faqat shu xaridor akkauntiga tegishli buyurtmalar tarixi ko‘rsatiladi.
+- Xaridordan ism-familiya, telefon, viloyat/shahar, tuman, ko‘cha/mahalla, uy raqami, ixtiyoriy xonadon va mo‘ljal, yetkazish usuli, to‘lov bo‘yicha kelishuv hamda qo‘shimcha izoh olinadi.
+- Ro‘yxatdan o‘tgan xaridor checkout'da o‘z ism va telefonini avtomatik to‘ldiradi; akkauntsiz buyurtma ham mumkin, lekin u shaxsiy kabinet tarixiga bog‘lanmaydi.
+- Telefon SMS orqali tasdiqlanmaydi, chunki SMS provayder ulanmagan. To‘g‘ri raqam kiritilishi xaridor zimmasida.
+- Karta to‘lovi ulanmagan; to‘lov holati alohida ravishda “ulanmagan” deb qaytariladi.
+
+Eski ma’lumotlar bazalariga buyurtma uchun yangi xaridor/manzil ustunlari avtomatik qo‘shiladi; mavjud buyurtmalar o‘chirib yuborilmaydi.
