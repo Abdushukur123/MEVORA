@@ -256,3 +256,100 @@ def test_checkout_splits_seller_order_and_allows_delivery_confirmation(client: T
     )
     assert confirmed.status_code == 200
     assert confirmed.json()["status"] == "Xaridor tasdiqladi"
+
+def test_buyer_account_receives_its_own_order_history(client: TestClient):
+    admin = admin_headers(client)
+    seller_data = register_seller(client, "Quritilgan meva savdosi", "+998901110044")
+    seller_id = seller_data["seller"]["id"]
+    seller_headers = {"Authorization": f"Bearer {seller_data['access_token']}"}
+    client.patch(
+        f"/api/admin/sellers/{seller_id}?status=approved",
+        headers=admin,
+    )
+    created = client.post(
+        "/api/seller/products",
+        headers=seller_headers,
+        json={
+            "name": "Sariq mayiz saralangan",
+            "category": "Mayiz",
+            "unit": "kg",
+            "retail_price": 48000,
+            "wholesale_price": 42000,
+            "stock": 20,
+        },
+    )
+    product_id = created.json()["id"]
+    client.patch(
+        f"/api/admin/listings/{product_id}/moderation?status=approved",
+        headers=admin,
+    )
+
+    registered = client.post(
+        "/api/register",
+        json={
+            "full_name": "Buyer Test",
+            "phone": "+998901234569",
+            "password": "buyer-test-password",
+        },
+    )
+    assert registered.status_code == 200
+    buyer_token = registered.json()["access_token"]
+    buyer_headers = {"Authorization": f"Bearer {buyer_token}"}
+
+    placed = client.post(
+        "/api/orders",
+        headers=buyer_headers,
+        json={
+            "customer_name": "Buyer Test",
+            "phone": "+998901234569",
+            "address": "Toshkent shahri, Chilonzor tumani, Bunyodkor ko‘chasi, 15-uy",
+            "region": "Toshkent shahri",
+            "district": "Chilonzor tumani",
+            "street": "Bunyodkor ko‘chasi",
+            "house": "15",
+            "apartment": "28",
+            "landmark": "Metro bekati yonida",
+            "delivery_method": "courier",
+            "payment_method": "cash_on_delivery",
+            "customer_note": "Kechki payt yetkazib bering",
+            "price_type": "retail",
+            "items": [{"product_id": product_id, "quantity": 1.5}],
+        },
+    )
+    assert placed.status_code == 200
+    order_id = placed.json()["order_id"]
+
+    profile = client.get("/api/customer/me", headers=buyer_headers)
+    assert profile.status_code == 200
+    assert profile.json()["phone"] == "+998901234569"
+
+    history = client.get("/api/customer/orders", headers=buyer_headers)
+    assert history.status_code == 200
+    assert len(history.json()) == 1
+    order = history.json()[0]
+    assert order["id"] == order_id
+    assert order["region"] == "Toshkent shahri"
+    assert order["district"] == "Chilonzor tumani"
+    assert order["street"] == "Bunyodkor ko‘chasi"
+    assert order["house"] == "15"
+    assert order["apartment"] == "28"
+    assert order["landmark"] == "Metro bekati yonida"
+    assert order["delivery_method"] == "courier"
+    assert order["payment_method"] == "cash_on_delivery"
+    assert order["customer_note"] == "Kechki payt yetkazib bering"
+
+    other_customer = client.post(
+        "/api/register",
+        json={
+            "full_name": "Other Buyer",
+            "phone": "+998901234570",
+            "password": "other-buyer-password",
+        },
+    )
+    other_headers = {"Authorization": f"Bearer {other_customer.json()['access_token']}"}
+    other_history = client.get("/api/customer/orders", headers=other_headers)
+    assert other_history.status_code == 200
+    assert other_history.json() == []
+
+    unauthorized = client.get("/api/customer/orders")
+    assert unauthorized.status_code == 401
