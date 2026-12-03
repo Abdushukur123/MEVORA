@@ -155,9 +155,9 @@ def send_telegram_admin_order(order_id: int, total: float, customer_name: str, p
             json={
                 "chat_id": chat_id,
                 "text": (
-                    f"🛒 MEVORA: yangi buyurtma #{order_id}\\n"
-                    f"Xaridor: {customer_name}\\n"
-                    f"Telefon: {phone}\\n"
+                    f"🛒 MEVORA: yangi buyurtma #{order_id}\n"
+                    f"Xaridor: {customer_name}\n"
+                    f"Telefon: {phone}\n"
                     f"Jami: {money_for_alert(total)} so‘m"
                 ),
             },
@@ -166,7 +166,7 @@ def send_telegram_admin_order(order_id: int, total: float, customer_name: str, p
         response.raise_for_status()
     except Exception as error:
         # Order creation must remain successful even if Telegram is unavailable.
-        print(f"MEVORA Telegram admin alert failed: {error}")
+        print(f"MEVORA Telegram admin alert failed ({type(error).__name__})")
 
 
 def money_for_alert(value: float) -> str:
