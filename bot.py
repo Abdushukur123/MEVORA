@@ -548,6 +548,7 @@ async def main() -> None:
     timeout = httpx.Timeout(45.0, connect=15.0)
     offset: int | None = None
     async with httpx.AsyncClient(timeout=timeout) as client:
+        await telegram(client, "deleteWebhook", {"drop_pending_updates": False})
         me = await telegram(client, "getMe", {})
         print(f"MEVORA bot ishga tushdi: @{me.get('username')}")
         while True:
@@ -567,9 +568,9 @@ async def main() -> None:
                         elif "message" in update:
                             await process_message(client, update["message"])
                     except Exception as error:
-                        print(f"Update {update.get('update_id')} xatoligi: {error}")
+                        print(f"Update {update.get('update_id')} xatoligi ({type(error).__name__})")
             except (httpx.HTTPError, RuntimeError) as error:
-                print(f"Telegram/API ulanish xatoligi: {error}")
+                print(f"Telegram/API ulanish xatoligi ({type(error).__name__}); qayta uriniladi")
                 await asyncio.sleep(3)
 
 
