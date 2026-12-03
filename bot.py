@@ -43,7 +43,11 @@ CANCEL_KEYBOARD = {
     "resize_keyboard": True,
     "one_time_keyboard": True,
 }
-CHECKOUT_STATES = {"checkout_name", "checkout_phone", "checkout_address"}
+CHECKOUT_STATES = {
+    "checkout_name", "checkout_phone", "checkout_region", "checkout_district",
+    "checkout_street", "checkout_house", "checkout_apartment", "checkout_landmark",
+    "checkout_delivery", "checkout_payment", "checkout_note",
+}
 
 
 def load_state(telegram_user_id: int, chat_id: int) -> tuple[dict[str, Any], str]:
@@ -331,32 +335,100 @@ async def process_checkout_text(
     state: str,
 ) -> None:
     checkout = data.setdefault("checkout", {})
+    value = text.strip()
+
+    prompts = {
+        "checkout_name": "Ism-familiyangizni kiriting:",
+        "checkout_phone": "Telefon raqamingizni kiriting. Masalan: +998901234567",
+        "checkout_region": "Viloyat yoki shaharni kiriting:",
+        "checkout_district": "Tuman yoki shahar nomini kiriting:",
+        "checkout_street": "Ko‘cha, mahalla yoki massiv nomini kiriting:",
+        "checkout_house": "Uy yoki bino raqamini kiriting:",
+        "checkout_apartment": "Xonadon/ofis raqamini kiriting. Bo‘lmasa — yuboring:",
+        "checkout_landmark": "Mo‘ljalni kiriting. Bo‘lmasa — yuboring:",
+        "checkout_delivery": "Yetkazish usulini tanlang:\n1 — manzilga kuryer\n2 — sotuvchi bilan kelishib olib ketish",
+        "checkout_payment": "To‘lov usulini tanlang:\n1 — yetkazilganda naqd (sotuvchi tasdiqlaydi)\n2 — sotuvchi bilan kelishish",
+        "checkout_note": "Qo‘shimcha izoh kiriting. Izoh bo‘lmasa — yuboring:",
+    }
+
     if state == "checkout_name":
-        if len(text.strip()) < 2:
-            await send_message(client, chat_id, "Ism-familiyani to‘liqroq kiriting:", CANCEL_KEYBOARD)
+        if len(value) < 2:
+            await send_message(client, chat_id, prompts[state], CANCEL_KEYBOARD)
             return
-        checkout["customer_name"] = text.strip()[:120]
-        save_state(telegram_user_id, chat_id, data, "checkout_phone")
-        await send_message(client, chat_id, "Telefon raqamingizni kiriting. Masalan: +998901234567", CANCEL_KEYBOARD)
-        return
-    if state == "checkout_phone":
-        digits = re.sub(r"\D", "", text)
+        checkout["customer_name"] = value[:120]
+        next_state = "checkout_phone"
+    elif state == "checkout_phone":
+        digits = re.sub(r"\D", "", value)
         if len(digits) < 9 or len(digits) > 13:
             await send_message(client, chat_id, "Telefon raqam noto‘g‘ri. +998 bilan qayta kiriting:", CANCEL_KEYBOARD)
             return
-        checkout["phone"] = text.strip()[:20]
-        save_state(telegram_user_id, chat_id, data, "checkout_address")
-        await send_message(client, chat_id, "Yetkazib berish manzilingizni kiriting (viloyat, tuman, ko‘cha, uy):", CANCEL_KEYBOARD)
-        return
-    if state == "checkout_address":
-        if len(text.strip()) < 10:
-            await send_message(client, chat_id, "Manzil juda qisqa. To‘liq manzilni kiriting:", CANCEL_KEYBOARD)
+        checkout["phone"] = value[:20]
+        next_state = "checkout_region"
+    elif state == "checkout_region":
+        if len(value) < 2:
+            await send_message(client, chat_id, prompts[state], CANCEL_KEYBOARD)
             return
-        checkout["address"] = text.strip()[:300]
+        checkout["region"] = value[:80]
+        next_state = "checkout_district"
+    elif state == "checkout_district":
+        if len(value) < 2:
+            await send_message(client, chat_id, prompts[state], CANCEL_KEYBOARD)
+            return
+        checkout["district"] = value[:80]
+        next_state = "checkout_street"
+    elif state == "checkout_street":
+        if len(value) < 3:
+            await send_message(client, chat_id, prompts[state], CANCEL_KEYBOARD)
+            return
+        checkout["street"] = value[:200]
+        next_state = "checkout_house"
+    elif state == "checkout_house":
+        if not value:
+            await send_message(client, chat_id, prompts[state], CANCEL_KEYBOARD)
+            return
+        checkout["house"] = value[:40]
+        next_state = "checkout_apartment"
+    elif state == "checkout_apartment":
+        checkout["apartment"] = "" if value == "-" else value[:40]
+        next_state = "checkout_landmark"
+    elif state == "checkout_landmark":
+        checkout["landmark"] = "" if value == "-" else value[:160]
+        next_state = "checkout_delivery"
+    elif state == "checkout_delivery":
+        if value not in {"1", "2"}:
+            await send_message(client, chat_id, prompts[state], CANCEL_KEYBOARD)
+            return
+        checkout["delivery_method"] = "courier" if value == "1" else "self_pickup"
+        next_state = "checkout_payment"
+    elif state == "checkout_payment":
+        if value not in {"1", "2"}:
+            await send_message(client, chat_id, prompts[state], CANCEL_KEYBOARD)
+            return
+        checkout["payment_method"] = "cash_on_delivery" if value == "1" else "seller_agreement"
+        next_state = "checkout_note"
+    elif state == "checkout_note":
+        checkout["customer_note"] = "" if value == "-" else value[:1000]
+        address_parts = [
+            checkout["region"],
+            checkout["district"],
+            checkout["street"],
+            "Uy " + checkout["house"],
+            ("Xonadon " + checkout["apartment"]) if checkout.get("apartment") else "",
+            ("Mo‘ljal: " + checkout["landmark"]) if checkout.get("landmark") else "",
+        ]
         payload = {
             "customer_name": checkout["customer_name"],
             "phone": checkout["phone"],
-            "address": checkout["address"],
+            "address": ", ".join(part for part in address_parts if part),
+            "region": checkout["region"],
+            "district": checkout["district"],
+            "street": checkout["street"],
+            "house": checkout["house"],
+            "apartment": checkout.get("apartment", ""),
+            "landmark": checkout.get("landmark", ""),
+            "delivery_method": checkout["delivery_method"],
+            "payment_method": checkout["payment_method"],
+            "customer_note": checkout["customer_note"],
             "price_type": data.get("price_type", "retail"),
             "items": [
                 {"product_id": int(product_id), "quantity": float(quantity)}
@@ -385,6 +457,14 @@ async def process_checkout_text(
             f"✅ Buyurtmangiz qabul qilindi!\nBuyurtma raqami: #{result['order_id']}\nJami: {money(result['total'])}\n\n{result.get('message', '')}\n\nBuyurtma holatini “Buyurtmalarim” bo‘limidan kuzatishingiz mumkin.",
             MAIN_KEYBOARD,
         )
+        return
+    else:
+        save_state(telegram_user_id, chat_id, data, "idle")
+        await send_message(client, chat_id, "Buyurtma bosqichi tugadi. Qayta boshlash uchun savatni oching.")
+        return
+
+    save_state(telegram_user_id, chat_id, data, next_state)
+    await send_message(client, chat_id, prompts[next_state], CANCEL_KEYBOARD)
 
 
 async def process_callback(
