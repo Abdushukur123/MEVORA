@@ -927,8 +927,18 @@ def update_seller_order(
 @app.get("/api/admin/orders", dependencies=[Depends(require_admin)])
 def admin_orders(db: Session = Depends(get_db)):
     rows = db.query(Order).order_by(Order.id.desc()).all()
-    return [
-        {
+    result = []
+    for order in rows:
+        seller_orders = db.query(SellerOrder).filter(SellerOrder.order_id == order.id).all()
+        seller_statuses = []
+        for seller_order in seller_orders:
+            seller = db.get(Seller, seller_order.seller_id)
+            seller_statuses.append({
+                "seller": seller.shop_name if seller else "Sotuvchi",
+                "status": seller_order.status,
+                "total": seller_order.total,
+            })
+        result.append({
             "id": order.id,
             "customer_name": order.customer_name,
             "phone": order.phone,
@@ -937,10 +947,11 @@ def admin_orders(db: Session = Depends(get_db)):
             "total": order.total,
             "price_type": order.price_type,
             "status": order.status,
+            "seller_orders": seller_statuses,
+            "payment_status": "not_connected",
             "created_at": order.created_at.isoformat(),
-        }
-        for order in rows
-    ]
+        })
+    return result
 
 
 @app.patch("/api/admin/orders/{oid}", dependencies=[Depends(require_admin)])
@@ -960,5 +971,8 @@ def set_order_status(oid: int, status: str, db: Session = Depends(get_db)):
     if status not in allowed:
         raise HTTPException(400, "Status xato")
     order.status = status
+    # Admin override updates all seller parts so buyer tracking stays consistent.
+    for seller_order in db.query(SellerOrder).filter(SellerOrder.order_id == order.id).all():
+        seller_order.status = status
     db.commit()
     return {"ok": True}
