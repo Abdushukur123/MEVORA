@@ -82,3 +82,27 @@ class SellerNotification(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     seller: Mapped[Seller] = relationship(back_populates="notifications")
+
+
+
+class SellerOrder(Base):
+    __tablename__ = "seller_orders"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), index=True)
+    seller_id: Mapped[int] = mapped_column(ForeignKey("sellers.id"), index=True)
+    items_json: Mapped[str] = mapped_column(Text)
+    total: Mapped[float] = mapped_column(Float)
+    status: Mapped[str] = mapped_column(String(40), default="Yangi", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class TelegramSession(Base):
+    __tablename__ = "telegram_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    telegram_user_id: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    chat_id: Mapped[str] = mapped_column(String(80))
+    state: Mapped[str] = mapped_column(String(40), default="idle")
+    data_json: Mapped[str] = mapped_column(Text, default="{}")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
