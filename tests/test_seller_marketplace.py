@@ -1,0 +1,168 @@
+import os
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
+
+os.environ.setdefault("SECRET_KEY", "test-secret-key-that-is-at-least-32-characters")
+os.environ.setdefault("ADMIN_USERNAME", "mevora-test-admin")
+os.environ.setdefault("ADMIN_PASSWORD", "mevora-test-password")
+
+from app.database import Base, get_db
+from app.main import app
+
+
+@pytest.fixture()
+def client(monkeypatch):
+    monkeypatch.setenv("SECRET_KEY", "test-secret-key-that-is-at-least-32-characters")
+    monkeypatch.setenv("ADMIN_USERNAME", "mevora-test-admin")
+    monkeypatch.setenv("ADMIN_PASSWORD", "mevora-test-password")
+
+    test_engine = create_engine(
+        "sqlite://",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+    Base.metadata.create_all(bind=test_engine)
+    TestingSessionLocal = sessionmaker(
+        bind=test_engine,
+        autoflush=False,
+        autocommit=False,
+    )
+
+    def override_get_db():
+        db = TestingSessionLocal()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    with TestClient(app) as test_client:
+        yield test_client
+
+    app.dependency_overrides.clear()
+    test_engine.dispose()
+
+
+def admin_headers(client: TestClient) -> dict:
+    response = client.post(
+        "/api/login",
+        data={"username": "mevora-test-admin", "password": "mevora-test-password"},
+    )
+    assert response.status_code == 200
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+def register_seller(client: TestClient, shop_name: str, phone: str) -> dict:
+    response = client.post(
+        "/api/seller/register",
+        json={
+            "shop_name": shop_name,
+            "owner_name": "Test Owner",
+            "phone": phone,
+            "password": "strong-test-password",
+            "region": "Toshkent",
+            "description": "Test do‘koni",
+        },
+    )
+    assert response.status_code == 200
+    return response.json()
+
+
+def test_seller_moderation_and_product_ownership(client: TestClient):
+    admin = admin_headers(client)
+    first = register_seller(client, "Baraka Mevalar", "+998901110011")
+    seller_token = first["access_token"]
+    seller_headers = {"Authorization": f"Bearer {seller_token}"}
+    seller_id = first["seller"]["id"]
+
+    # A seller application starts pending and cannot publish before approval.
+    assert first["seller"]["status"] == "pending"
+    pending_publish = client.post(
+        "/api/seller/products",
+        headers=seller_headers,
+        json={
+            "name": "Qora mayiz premium",
+            "category": "Mayiz",
+            "unit": "kg",
+            "retail_price": 52000,
+            "wholesale_price": 45000,
+            "stock": 30,
+            "description": "Tabiiy quritilgan qora mayiz",
+        },
+    )
+    assert pending_publish.status_code == 403
+
+    approved_seller = client.patch(
+        f"/api/admin/sellers/{seller_id}?status=approved",
+        headers=admin,
+    )
+    assert approved_seller.status_code == 200
+
+    created = client.post(
+        "/api/seller/products",
+        headers=seller_headers,
+        json={
+            "name": "Qora mayiz premium",
+            "category": "Mayiz",
+            "unit": "kg",
+            "retail_price": 52000,
+            "wholesale_price": 45000,
+            "stock": 30,
+            "description": "Tabiiy quritilgan qora mayiz",
+        },
+    )
+    assert created.status_code == 200
+    product_id = created.json()["id"]
+
+    # New listings stay hidden until an administrator moderates them.
+    public_before = client.get("/api/products")
+    assert public_before.status_code == 200
+    assert all(item["id"] != product_id for item in public_before.json())
+
+    pending = client.get("/api/admin/listings?status=pending", headers=admin)
+    assert pending.status_code == 200
+    assert any(item["id"] == product_id for item in pending.json())
+
+    moderated = client.patch(
+        f"/api/admin/listings/{product_id}/moderation?status=approved",
+        headers=admin,
+    )
+    assert moderated.status_code == 200
+
+    public_after = client.get("/api/products")
+    published = next(item for item in public_after.json() if item["id"] == product_id)
+    assert published["seller"]["shop_name"] == "Baraka Mevalar"
+    assert published["seller"]["verified"] is True
+
+    # A different approved seller cannot edit or hide another seller's listing.
+    second = register_seller(client, "Zarafshon Market", "+998901110022")
+    second_id = second["seller"]["id"]
+    client.patch(
+        f"/api/admin/sellers/{second_id}?status=approved",
+        headers=admin,
+    )
+    second_headers = {"Authorization": f"Bearer {second['access_token']}"}
+
+    foreign_product = client.put(
+        f"/api/seller/products/{product_id}",
+        headers=second_headers,
+        json={
+            "name": "O‘zgartirishga urinish",
+            "category": "Mayiz",
+            "unit": "kg",
+            "retail_price": 1,
+            "wholesale_price": 1,
+            "stock": 1,
+        },
+    )
+    assert foreign_product.status_code == 404
+
+    hidden = client.delete(
+        f"/api/seller/products/{product_id}",
+        headers=second_headers,
+    )
+    assert hidden.status_code == 404
