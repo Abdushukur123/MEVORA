@@ -254,6 +254,7 @@ async def show_cart(
     client: httpx.AsyncClient,
     chat_id: int,
     data: dict[str, Any],
+    telegram_user_id: int | None = None,
 ) -> None:
     products = await api_request(client, "GET", "/api/products")
     by_id = {str(p["id"]): p for p in products}
@@ -284,7 +285,7 @@ async def show_cart(
         ])
         rows.append([{"text": f"🗑 {str(item.get('name', 'O‘chirish'))[:24]} ni olib tashlash", "callback_data": f"cart:remove:{product_id}"}])
     data["cart"] = valid_cart
-    save_state(int(chat_id), int(chat_id), data, "idle")
+    save_state(int(telegram_user_id or chat_id), int(chat_id), data, "idle")
     if not lines:
         await send_message(client, chat_id, "🛒 Savatingiz bo‘sh. Katalogdan mahsulot tanlang.")
         return
@@ -398,7 +399,7 @@ async def process_callback(
             await send_categories(client, chat_id)
         elif payload == "main:cart":
             await answer_callback(client, callback_id)
-            await show_cart(client, chat_id, data)
+            await show_cart(client, chat_id, data, user_id)
         elif payload.startswith("category:"):
             await answer_callback(client, callback_id)
             category = payload.split(":", 1)[1]
