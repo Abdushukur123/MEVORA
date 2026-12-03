@@ -236,11 +236,12 @@ def test_checkout_splits_seller_order_and_allows_delivery_confirmation(client: T
     assert seller_order["order_id"] == order_id
     assert seller_order["items"][0]["quantity"] == 2.5
 
-    changed = client.patch(
-        f"/api/seller/orders/{seller_order['id']}?status=Yetkazildi",
-        headers=seller_headers,
-    )
-    assert changed.status_code == 200
+    for next_status in ["Qabul qilindi", "Tayyorlanmoqda", "Kuryerga berildi", "Yo‘lda", "Yetkazildi"]:
+        changed = client.patch(
+            f"/api/seller/orders/{seller_order['id']}?status={next_status}",
+            headers=seller_headers,
+        )
+        assert changed.status_code == 200
 
     tracked = client.get(
         f"/api/orders/{order_id}/track",
