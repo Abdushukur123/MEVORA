@@ -74,3 +74,49 @@ Standart login nomi `.env` ichidagi `ADMIN_USERNAME`, standart parol esa siz o�
 - Onlayn to‘lov, escrow yoki split-payment.
 - Ko‘p sotuvchili savatni alohida sotuvchi buyurtmalariga ajratish.
 - Avtomatik reyting va chegirma algoritmlari.
+
+## Xarid qilish (sayt)
+1. Katalogdan mahsulot tanlang.
+2. Miqdorni kiriting: kg mahsulotlar kasrli miqdorni (masalan, 0.5 kg), dona mahsulotlar butun miqdorni qabul qiladi.
+3. “Savatga qo‘shish” tugmasini bosing.
+4. Savatdagi chakana yoki ulgurji narx turini tanlang.
+5. Ism, telefon va to‘liq yetkazish manzilini kiriting, so‘ng buyurtma yuboring.
+6. Buyurtma raqami va telefon orqali yetkazish holatini tekshirish mumkin.
+
+Buyurtma yaratilganda ombor qoldig‘i band qilinadi. Bir nechta sotuvchidan mahsulot tanlansa, har bir sotuvchiga alohida ichki buyurtma yaratiladi. Xaridor pulini platformada ushlab turish/escrow hozircha ulanmagan; sayt bu to‘lov amalga oshdi deb ko‘rsatmaydi.
+
+## Telegram xarid boti
+Bot xaridorga katalog, kategoriya, mahsulot tafsiloti, kg/dona miqdori, savat, checkout, buyurtma tarixi va buyurtmani kuzatishni beradi.
+
+### Kompyuterda ishga tushirish
+1. Python virtual muhitini yoqing va paketlarni o‘rnating:
+```bat
+py -m pip install -r requirements.txt
+```
+2. `.env.example` nusxasini `.env` nomi bilan saqlang.
+3. Telegram'da BotFather orqali bot ochib, tokenni faqat kompyuteringizdagi `.env` faylida quyidagiga qo‘ying:
+```env
+TELEGRAM_BOT_TOKEN=BotFather_bergan_token
+MEVORA_API_URL=http://127.0.0.1:8000
+```
+4. Birinchi terminalda saytni ishga tushiring:
+```bat
+py -m uvicorn app.main:app --reload
+```
+5. Ikkinchi terminalda botni ishga tushiring:
+```bat
+py bot.py
+```
+6. Telegram'da botni ochib `/start` yuboring.
+
+### Render'da botni 24/7 ishlatish
+- Render'da alohida **Background Worker** yarating; shu GitHub repozitoriy va bot kodi joylashgan branch'ni tanlang.
+- Build command: `pip install -r requirements.txt`
+- Start command: `python bot.py`
+- Worker Environment Variables: `TELEGRAM_BOT_TOKEN`, `MEVORA_API_URL` (saytning ommaviy HTTPS manzili), va web xizmati bilan bir xil `DATABASE_URL` (PostgreSQL).
+- Agar sayt buyurtmalarini Telegram admin chatiga yuborish kerak bo‘lsa, web service Environment Variables ichida ham `TELEGRAM_BOT_TOKEN` va `TELEGRAM_ADMIN_CHAT_ID` ni kiriting. Botda `/myid` yuborib chat ID ni ko‘rish mumkin.
+- Tokenni GitHub kodiga joylamang va chatga yubormang. Faqat Render Environment yoki lokal `.env` ichida saqlang.
+- Bot ishlashi uchun Background Worker doimiy ishlab turishi, sayt va worker bir xil PostgreSQL bazasidan foydalanishi kerak.
+
+## Buyurtma va to‘lov holati
+Sotuvchilar faqat o‘zlariga tegishli buyurtma qismini ko‘radi va holatini yangilaydi. Xaridor barcha sotuvchilar “Yetkazildi” belgilaganidan keyin qabul qilinganini tasdiqlashi mumkin. Bu tasdiq pul sotuvchiga o‘tkazildi degani emas. Haqiqiy escrow/split-payment uchun mos to‘lov provayderi va qonuniy hisob-kitob modeli ulanmaguncha pul ushlab turish va avtomatik payout faollashtirilmaydi.
