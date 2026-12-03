@@ -715,23 +715,24 @@ def create_order(
     if data.price_type not in ("retail", "wholesale"):
         raise HTTPException(400, "Narx turi xato")
 
+    requested: dict[int, float] = {}
+    for item in data.items:
+        try:
+            product_id = int(item.get("product_id", 0))
+            quantity = float(item.get("quantity", 0))
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Savatdagi mahsulot yoki miqdor xato")
+        if product_id <= 0 or quantity <= 0 or quantity > 1000:
+            raise HTTPException(400, "Savatdagi mahsulot yoki miqdor xato")
+        requested[product_id] = requested.get(product_id, 0.0) + quantity
+
     normalized = []
     seller_groups: dict[int, list[dict]] = {}
     total = 0.0
     touched_products: list[tuple[Product, float]] = []
-    for item in data.items:
-        try:
-            product = db.get(Product, int(item.get("product_id", 0)))
-            quantity = float(item.get("quantity", 0))
-        except (TypeError, ValueError):
-            raise HTTPException(400, "Savatdagi mahsulot yoki miqdor xato")
-        if (
-            not product
-            or not product.active
-            or product.approval_status != "approved"
-            or quantity <= 0
-            or quantity > 1000
-        ):
+    for product_id, quantity in requested.items():
+        product = db.get(Product, product_id)
+        if not product or not product.active or product.approval_status != "approved":
             raise HTTPException(400, "Savatdagi mahsulot yoki miqdor xato")
         if product.unit == "dona" and not quantity.is_integer():
             raise HTTPException(400, f"{product.name}: dona mahsulot butun son bilan olinadi")
@@ -758,7 +759,6 @@ def create_order(
         if product.seller_id is not None:
             seller_groups.setdefault(product.seller_id, []).append(line)
         touched_products.append((product, quantity))
-
     if not normalized:
         raise HTTPException(400, "Savat bo‘sh")
 
