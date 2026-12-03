@@ -914,8 +914,17 @@ def update_seller_order(
     seller_order = db.get(SellerOrder, seller_order_id)
     if not seller_order or seller_order.seller_id != seller.id:
         raise HTTPException(404, "Buyurtma topilmadi")
-    if seller_order.status == "Bekor qilindi" and status != "Bekor qilindi":
-        raise HTTPException(409, "Bekor qilingan buyurtmani qayta faollashtirib bo‘lmaydi")
+    transitions = {
+        "Yangi": {"Qabul qilindi", "Bekor qilindi"},
+        "Qabul qilindi": {"Tayyorlanmoqda", "Bekor qilindi"},
+        "Tayyorlanmoqda": {"Kuryerga berildi", "Bekor qilindi"},
+        "Kuryerga berildi": {"Yo‘lda"},
+        "Yo‘lda": {"Yetkazildi"},
+        "Yetkazildi": set(),
+        "Bekor qilindi": set(),
+    }
+    if status not in transitions.get(seller_order.status, set()):
+        raise HTTPException(409, f"Buyurtmani {seller_order.status} holatidan {status} holatiga o‘tkazib bo‘lmaydi")
 
     previous_status = seller_order.status
     if status == "Bekor qilindi" and previous_status != "Bekor qilindi":
