@@ -855,8 +855,11 @@ def confirm_order_received(order_id: int, phone: str, db: Session = Depends(get_
     if len(supplied) < 9 or supplied != actual:
         raise HTTPException(404, "Buyurtma topilmadi yoki telefon raqam mos emas")
     suborders = db.query(SellerOrder).filter(SellerOrder.order_id == order.id).all()
-    if suborders and any(item.status != "Yetkazildi" for item in suborders):
-        raise HTTPException(409, "Barcha sotuvchilar buyurtmani yetkazganidan keyin tasdiqlash mumkin")
+    if suborders and (
+        any(item.status not in {"Yetkazildi", "Bekor qilindi"} for item in suborders)
+        or not any(item.status == "Yetkazildi" for item in suborders)
+    ):
+        raise HTTPException(409, "Barcha faol sotuvchilar yetkazganidan keyin tasdiqlash mumkin")
     if not suborders and order.status != "Yetkazildi":
         raise HTTPException(409, "Buyurtma yetkazilgan holatga o‘tmagan")
     order.status = "Xaridor tasdiqladi"
@@ -924,9 +927,8 @@ def update_seller_order(
     seller_order.status = status
     parent = db.get(Order, seller_order.order_id)
     siblings = db.query(SellerOrder).filter(SellerOrder.order_id == seller_order.order_id).all()
-    if siblings and all(item.status == "Yetkazildi" for item in siblings):
-        parent.status = "Yetkazildi"
-    elif siblings and all(item.status == "Bekor qilindi" for item in siblings):
+    active_parts = [item for item in siblings if item.status != "Bekor qilindi"]
+    if not active_parts:
         # Return any legacy/admin-managed lines in the same mixed order.
         for line in json.loads(parent.items_json):
             if line.get("seller_id") is None:
@@ -934,6 +936,8 @@ def update_seller_order(
                 if product:
                     product.stock += float(line["quantity"])
         parent.status = "Bekor qilindi"
+    elif all(item.status == "Yetkazildi" for item in active_parts):
+        parent.status = "Yetkazildi"
     else:
         parent.status = "Jarayonda"
     db.commit()
