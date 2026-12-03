@@ -81,6 +81,10 @@ def test_seller_moderation_and_product_ownership(client: TestClient):
 
     # A seller application starts pending and cannot publish before approval.
     assert first["seller"]["status"] == "pending"
+    notifications = client.get("/api/seller/notifications", headers=seller_headers)
+    assert notifications.status_code == 200
+    assert any(item["kind"] == "application" for item in notifications.json())
+
     pending_publish = client.post(
         "/api/seller/products",
         headers=seller_headers,
@@ -101,6 +105,8 @@ def test_seller_moderation_and_product_ownership(client: TestClient):
         headers=admin,
     )
     assert approved_seller.status_code == 200
+    notifications = client.get("/api/seller/notifications", headers=seller_headers)
+    assert any(item["kind"] == "seller_status" for item in notifications.json())
 
     created = client.post(
         "/api/seller/products",
@@ -137,6 +143,14 @@ def test_seller_moderation_and_product_ownership(client: TestClient):
     published = next(item for item in public_after.json() if item["id"] == product_id)
     assert published["seller"]["shop_name"] == "Baraka Mevalar"
     assert published["seller"]["verified"] is True
+    notifications = client.get("/api/seller/notifications", headers=seller_headers)
+    assert any(item["kind"] == "listing_approved" for item in notifications.json())
+    unread = next(item for item in notifications.json() if not item["is_read"])
+    marked = client.patch(
+        f"/api/seller/notifications/{unread['id']}/read",
+        headers=seller_headers,
+    )
+    assert marked.status_code == 200
 
     # A different approved seller cannot edit or hide another seller's listing.
     second = register_seller(client, "Zarafshon Market", "+998901110022")
