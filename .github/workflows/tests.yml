@@ -1,0 +1,39 @@
+name: MEVORA tests
+on:
+  push:
+    branches:
+      - main
+      - "feature/**"
+  pull_request:
+    branches:
+      - main
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m compileall -q app bot.py
+      - name: Check browser JavaScript syntax
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          for source, target in [
+              ("static/index.html", "/tmp/mevora-index.js"),
+              ("static/buyer.html", "/tmp/mevora-buyer.js"),
+              ("static/seller.html", "/tmp/mevora-seller.js"),
+          ]:
+              html = Path(source).read_text(encoding="utf-8")
+              if "<script>" not in html or "</script>" not in html:
+                  raise SystemExit(f"Inline script missing in {source}")
+              script = html.split("<script>", 1)[1].rsplit("</script>", 1)[0]
+              Path(target).write_text(script, encoding="utf-8")
+          PY
+          node --check /tmp/mevora-index.js
+          node --check /tmp/mevora-buyer.js
+          node --check /tmp/mevora-seller.js
+      - run: python -m pytest -q

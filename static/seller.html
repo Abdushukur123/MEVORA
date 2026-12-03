@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#102b20">
+<title>Sotuvchi kabineti — MEVORA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--green:#102b20;--green2:#1d4935;--gold:#c9a66a;--cream:#f4f0e6;--paper:#fffdf7;--ink:#1b2d23;--muted:#758278;--line:#e7e1d4;--red:#a43d35}
+*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font:14px 'DM Sans',Arial,sans-serif}button,input,textarea,select{font:inherit}button{cursor:pointer}.top{background:var(--green);color:#fff;padding:18px max(22px,calc((100% - 1180px)/2));display:flex;align-items:center;justify-content:space-between;gap:20px}.brand{font:25px 'Playfair Display',serif;letter-spacing:.18em;color:#e3ca96}.top a{color:#f7efde;text-decoration:none;font-size:12px}.wrap{max-width:1180px;margin:46px auto;padding:0 22px}.eyebrow{font-size:10px;letter-spacing:.22em;color:#9a7d4b;text-transform:uppercase}.heading{font:44px/1.1 'Playfair Display',serif;color:var(--green);margin:12px 0}.sub{color:var(--muted);line-height:1.7;max-width:680px}.panel{background:var(--paper);border:1px solid var(--line);padding:28px;margin-top:24px;box-shadow:0 16px 45px #263b2b0a}.tabs{display:flex;gap:8px;margin-bottom:22px}.tabs button,.btn{border:1px solid var(--green);padding:12px 18px;background:transparent;color:var(--green);font-weight:600;font-size:12px}.tabs button.active,.btn.primary{background:var(--green);color:#fff8e9}.btn.gold{background:var(--gold);border-color:var(--gold);color:var(--green)}.btn.danger{border-color:#e0c2bd;color:var(--red)}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.field{display:flex;flex-direction:column;gap:7px}.field.full{grid-column:1/-1}.field label{font-size:11px;color:#68776d}.field input,.field select,.field textarea{width:100%;padding:13px;border:1px solid #d9d4c8;background:#fff;color:var(--ink);outline:none}.field input:focus,.field textarea:focus,.field select:focus{border-color:var(--gold)}.field textarea{min-height:88px;resize:vertical}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}.msg{padding:12px 14px;background:#f1eadb;color:#655333;margin:14px 0;font-size:12px;line-height:1.6}.msg.error{background:#f8e8e5;color:var(--red)}.msg.success{background:#e8f1e9;color:#245a35}.hidden{display:none!important}.dash-head{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;flex-wrap:wrap}.status{display:inline-block;padding:7px 10px;font-size:10px;letter-spacing:.08em;background:#f1eadb;color:#82662e}.status.approved{background:#e6f0e6;color:#2f6b3c}.status.rejected,.status.suspended{background:#f8e8e5;color:var(--red)}.section-title{font:25px 'Playfair Display',serif;color:var(--green);margin:0 0 16px}.product-list{display:grid;gap:10px}.product{display:grid;grid-template-columns:82px 1fr auto;gap:15px;align-items:center;padding:12px;border:1px solid var(--line);background:#fff}.thumb{width:82px;height:76px;background:#eee8d9;display:grid;place-items:center;overflow:hidden;color:#9b875e}.thumb img{width:100%;height:100%;object-fit:cover}.product h3{font:18px 'Playfair Display',serif;margin:0 0 5px}.meta{font-size:11px;color:var(--muted);line-height:1.6}.product-actions{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}.product-actions button{font-size:10px;padding:8px 10px}.empty{border:1px dashed #d8d0bf;padding:26px;text-align:center;color:var(--muted);font-size:12px}.form-title{font:23px 'Playfair Display',serif;margin:0 0 18px;color:var(--green)}.note{font-size:11px;color:var(--muted);line-height:1.7;margin-top:12px}@media(max-width:650px){.wrap{margin:30px auto}.heading{font-size:36px}.panel{padding:19px}.grid{grid-template-columns:1fr}.field.full{grid-column:auto}.product{grid-template-columns:64px 1fr}.thumb{width:64px;height:66px}.product-actions{grid-column:1/-1;justify-content:flex-start}.top{padding:16px 20px}}
+</style>
+</head>
+<body>
+<header class="top"><a class="brand" href="/">MEVORA</a><a href="/">← Bosh sahifaga qaytish</a></header>
+<main class="wrap">
+<div class="eyebrow">MEVORA hamkorlari</div>
+<h1 class="heading">Sotuvchi kabineti</h1>
+<p class="sub">Do‘koningizni boshqaring, quritilgan mevalar va yong‘oqlar e’lonlarini joylang. Har bir yangi e’lon xaridorlarga ko‘rsatilishidan oldin MEVORA moderatsiyasidan o‘tadi.</p>
+
+<section id="authPanel" class="panel">
+<div class="tabs"><button id="loginTab" class="active" type="button">Kirish</button><button id="registerTab" type="button">Do‘kon ochish</button></div>
+<form id="loginForm">
+<div class="grid">
+<div class="field"><label for="loginPhone">Telefon raqam</label><input id="loginPhone" required autocomplete="tel" placeholder="+998 90 123 45 67"></div>
+<div class="field"><label for="loginPassword">Parol</label><input id="loginPassword" type="password" required autocomplete="current-password"></div>
+</div>
+<div class="actions"><button class="btn primary" type="submit">Kabinetga kirish</button></div>
+</form>
+<form id="registerForm" class="hidden">
+<div class="grid">
+<div class="field"><label for="shopName">Do‘kon nomi</label><input id="shopName" required minlength="2" maxlength="160" placeholder="Masalan, Baraka Mevalar"></div>
+<div class="field"><label for="ownerName">Do‘kon egasining ism-familiyasi</label><input id="ownerName" required minlength="2" maxlength="120"></div>
+<div class="field"><label for="registerPhone">Telefon raqam</label><input id="registerPhone" required minlength="7" maxlength="40" autocomplete="tel" placeholder="+998..."></div>
+<div class="field"><label for="registerPassword">Parol (kamida 8 belgi)</label><input id="registerPassword" type="password" required minlength="8" maxlength="128" autocomplete="new-password"></div>
+<div class="field"><label for="region">Viloyat / shahar</label><input id="region" maxlength="80" placeholder="Toshkent shahri"></div>
+<div class="field full"><label for="shopDescription">Do‘kon haqida</label><textarea id="shopDescription" maxlength="1000" placeholder="Mahsulotlaringiz va faoliyatingiz haqida qisqacha..."></textarea></div>
+</div>
+<div class="actions"><button class="btn primary" type="submit">Sotuvchi sifatida ro‘yxatdan o‘tish</button></div>
+<p class="note">Ro‘yxatdan o‘tish bepul. Do‘kon admin tekshiruvidan so‘ng faollashadi. Telefon raqamni hozircha admin qo‘lda tekshiradi; SMS tasdiqlash xizmati ulanmagan.</p>
+</form>
+<div id="authMessage" aria-live="polite"></div>
+</section>
+
+<section id="dashboard" class="hidden">
+<div class="panel">
+<div class="dash-head">
+<div><div class="eyebrow">Sizning do‘koningiz</div><h2 id="dashShop" class="heading" style="font-size:32px;margin:8px 0"></h2><div id="dashOwner" class="meta"></div></div>
+<div><span id="sellerStatus" class="status">Tekshirilmoqda</span><div class="actions"><button id="logout" class="btn" type="button">Chiqish</button></div></div>
+</div>
+<div id="sellerMessage" class="msg hidden" aria-live="polite"></div>
+</div>
+<div class="panel">
+<div class="dash-head"><h2 class="section-title">Bildirishnomalar</h2><button id="refreshNotifications" class="btn" type="button">Yangilash</button></div>
+<div id="notificationList" class="product-list"><div class="empty">Yuklanmoqda...</div></div>
+</div>
+<div class="panel">
+<div class="dash-head"><h2 class="section-title">Mening buyurtmalarim</h2><button id="refreshOrders" class="btn" type="button">Yangilash</button></div>
+<div id="sellerOrderList" class="product-list"><div class="empty">Yuklanmoqda...</div></div>
+<div class="note">Faqat sizning do‘koningiz mahsulotlari bo‘yicha buyurtmalar ko‘rsatiladi. Yetkazib berish holatini shu yerdan yangilang.</div>
+</div>
+<div id="productFormPanel" class="panel hidden">
+<h2 id="productFormTitle" class="form-title">Yangi mahsulot e’loni</h2>
+<form id="productForm">
+<input id="productId" type="hidden">
+<div class="grid">
+<div class="field"><label for="productName">Mahsulot nomi</label><input id="productName" required minlength="2" maxlength="160" placeholder="Qora mayiz premium"></div>
+<div class="field"><label for="productCategory">Kategoriya</label><select id="productCategory"><option>Mayiz</option><option>Quritilgan o‘rik</option><option>Quritilgan mevalar</option><option>Olxo‘ri</option><option>Yong‘oqlar</option><option>Qadoqlangan mahsulot</option></select></div>
+<div class="field"><label for="productUnit">Sotish birligi</label><select id="productUnit"><option value="kg">Kilogramm (kg)</option><option value="dona">Dona / paket</option></select></div>
+<div class="field"><label for="productStock">Mavjud miqdor</label><input id="productStock" type="number" min="0" step="0.1" value="100" required></div>
+<div class="field"><label for="retailPrice">Chakana narx (so‘m)</label><input id="retailPrice" type="number" min="0" step="1" required></div>
+<div class="field"><label for="wholesalePrice">Ulgurji narx (so‘m)</label><input id="wholesalePrice" type="number" min="0" step="1" required></div>
+<div class="field full"><label for="productImage">Mahsulot rasmi (JPG, PNG, WEBP; 5 MB gacha)</label><input id="productImage" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"></div>
+<div class="field full"><label for="productDescription">Mahsulot tavsifi</label><textarea id="productDescription" maxlength="3000" placeholder="Turi, sifati, kelib chiqishi, qadoqlanishi..."></textarea></div>
+</div>
+<div class="actions"><button class="btn primary" type="submit">E’lonni yuborish</button><button id="cancelEdit" class="btn" type="button">Tozalash</button></div>
+<div class="note">Yuborilgan mahsulot admin tasdig‘idan keyin katalogda ko‘rinadi. Tahrirlangan e’lon ham qayta tekshiruvga yuboriladi.</div>
+</form>
+<div id="productMessage" aria-live="polite"></div>
+</div>
+<div class="panel">
+<h2 class="section-title">Mening e’lonlarim</h2>
+<div id="productList" class="product-list"><div class="empty">Yuklanmoqda...</div></div>
+</div>
+</section>
+</main>
+<script>
+const $ = (selector) => document.querySelector(selector);
+const tokenKey = "mevora_seller_token";
+let seller = null;
+let products = [];
+let sellerOrders = [];
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[char]));
+}
+function money(value) {
+  return new Intl.NumberFormat("uz-UZ").format(Number(value) || 0) + " so‘m";
+}
+function showMessage(target, message, kind = "") {
+  target.textContent = message;
+  target.className = "msg" + (kind ? " " + kind : "");
+  target.classList.remove("hidden");
+}
+function authHeaders(extra = {}) {
+  const token = sessionStorage.getItem(tokenKey);
+  return { ...extra, ...(token ? { Authorization: "Bearer " + token } : {}) };
+}
+async function api(url, options = {}) {
+  const response = await fetch(url, {
+    ...options,
+    headers: authHeaders(options.headers || {})
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.detail || "So‘rov bajarilmadi");
+  return data;
+}
+function showAuth() {
+  $("#authPanel").classList.remove("hidden");
+  $("#dashboard").classList.add("hidden");
+}
+function showDashboard() {
+  $("#authPanel").classList.add("hidden");
+  $("#dashboard").classList.remove("hidden");
+  $("#dashShop").textContent = seller.shop_name;
+  $("#dashOwner").textContent = seller.owner_name + (seller.region ? " · " + seller.region : "");
+  const status = $("#sellerStatus");
+  status.textContent = ({
+    pending: "ADMIN TEKSHIRUVIDA",
+    approved: "TASDIQLANGAN",
+    rejected: "RAD ETILGAN",
+    suspended: "VAQTINCHA TO‘XTATILGAN"
+  })[seller.status] || seller.status;
+  status.className = "status " + seller.status;
+  const message = $("#sellerMessage");
+  if (seller.status === "pending") {
+    showMessage(message, "Arizangiz qabul qilingan. Admin do‘kon ma’lumotlarini tekshirmoqda. Tasdiqdan keyin mahsulot e’lonlarini joylashingiz mumkin.");
+  } else if (seller.status === "rejected") {
+    showMessage(message, "Do‘kon arizasi tasdiqlanmadi. MEVORA administratori bilan bog‘lanib, sababini aniqlashtiring.", "error");
+  } else if (seller.status === "suspended") {
+    showMessage(message, "Do‘kon faoliyati vaqtincha to‘xtatilgan. Yordam uchun MEVORA administratori bilan bog‘laning.", "error");
+  } else {
+    showMessage(message, "Do‘koningiz faollashtirilgan. Mahsulot e’lonlarini joylashingiz mumkin.", "success");
+  }
+  $("#productFormPanel").classList.toggle("hidden", seller.status !== "approved");
+}
+function switchTab(mode) {
+  $("#loginTab").classList.toggle("active", mode === "login");
+  $("#registerTab").classList.toggle("active", mode === "register");
+  $("#loginForm").classList.toggle("hidden", mode !== "login");
+  $("#registerForm").classList.toggle("hidden", mode !== "register");
+  $("#authMessage").textContent = "";
+}
+$("#loginTab").addEventListener("click", () => switchTab("login"));
+$("#registerTab").addEventListener("click", () => switchTab("register"));
+
+$("#loginForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    const data = await api("/api/seller/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ phone: $("#loginPhone").value.trim(), password: $("#loginPassword").value })
+    });
+    sessionStorage.setItem(tokenKey, data.access_token);
+    seller = data.seller;
+    await loadDashboard();
+  } catch (error) {
+    showMessage($("#authMessage"), error.message, "error");
+  }
+});
+$("#registerForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    const data = await api("/api/seller/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        shop_name: $("#shopName").value.trim(),
+        owner_name: $("#ownerName").value.trim(),
+        phone: $("#registerPhone").value.trim(),
+        password: $("#registerPassword").value,
+        region: $("#region").value.trim(),
+        description: $("#shopDescription").value.trim()
+      })
+    });
+    sessionStorage.setItem(tokenKey, data.access_token);
+    seller = data.seller;
+    await loadDashboard();
+  } catch (error) {
+    showMessage($("#authMessage"), error.message, "error");
+  }
+});
+$("#logout").addEventListener("click", () => {
+  sessionStorage.removeItem(tokenKey);
+  seller = null;
+  showAuth();
+});
+$("#refreshNotifications").addEventListener("click", async () => {
+  try { await loadNotifications(); }
+  catch (error) { showMessage($("#sellerMessage"), error.message, "error"); }
+});
+$("#refreshOrders").addEventListener("click", async () => {
+  try { await loadSellerOrders(); }
+  catch (error) { showMessage($("#sellerMessage"), error.message, "error"); }
+});
+$("#sellerOrderList").addEventListener("change", async (event) => {
+  const select = event.target.closest("[data-order-status]");
+  if (!select) return;
+  try {
+    await api("/api/seller/orders/" + select.dataset.orderStatus + "?status=" + encodeURIComponent(select.value), { method: "PATCH" });
+    await loadSellerOrders();
+    showMessage($("#sellerMessage"), "Buyurtma holati yangilandi.", "success");
+  } catch (error) {
+    showMessage($("#sellerMessage"), error.message, "error");
+    await loadSellerOrders();
+  }
+});
+$("#notificationList").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-read]");
+  if (!button) return;
+  try {
+    await api("/api/seller/notifications/" + button.dataset.read + "/read", { method: "PATCH" });
+    await loadNotifications();
+  } catch (error) {
+    showMessage($("#sellerMessage"), error.message, "error");
+  }
+});
+async function loadDashboard() {
+  seller = await api("/api/seller/me");
+  showDashboard();
+  await Promise.all([loadProducts(), loadNotifications(), loadSellerOrders()]);
+}
+async function loadNotifications() {
+  const notifications = await api("/api/seller/notifications");
+  const list = $("#notificationList");
+  if (!notifications.length) {
+    list.innerHTML = '<div class="empty">Hozircha bildirishnoma yo‘q.</div>';
+    return;
+  }
+  list.innerHTML = notifications.map((item) =>
+    '<article class="product" style="' + (item.is_read ? 'opacity:.72' : 'border-color:#c9a66a') + '">' +
+      '<div class="thumb">✦</div><div><h3>' + escapeHtml(item.title) + '</h3>' +
+      '<div class="meta">' + escapeHtml(item.message) + '</div>' +
+      '<div class="meta">' + escapeHtml(new Date(item.created_at).toLocaleString("uz-UZ")) +
+      (item.is_read ? ' · O‘qilgan' : ' · Yangi') + '</div></div>' +
+      (item.is_read ? '' : '<div class="product-actions"><button class="btn" data-read="' + item.id + '" type="button">O‘qildi</button></div>') +
+    '</article>'
+  ).join("");
+}
+async function loadSellerOrders() {
+  sellerOrders = await api("/api/seller/orders");
+  const list = $("#sellerOrderList");
+  if (!sellerOrders.length) {
+    list.innerHTML = '<div class="empty">Hozircha buyurtma kelmagan.</div>';
+    return;
+  }
+  const statuses = ["Yangi", "Qabul qilindi", "Tayyorlanmoqda", "Kuryerga berildi", "Yo‘lda", "Yetkazildi", "Bekor qilindi"];
+  list.innerHTML = sellerOrders.map((order) =>
+    '<article class="product" style="grid-template-columns:1fr">' +
+      '<div><h3>Buyurtma #' + order.order_id + ' <span class="status">' + escapeHtml(order.status) + '</span></h3>' +
+      '<div class="meta">Xaridor: ' + escapeHtml(order.customer_name) + ' · ' + escapeHtml(order.phone) + '</div>' +
+      '<div class="meta">Manzil: ' + escapeHtml([order.region, order.district, order.street, order.house ? "Uy " + order.house : "", order.apartment ? "Xonadon " + order.apartment : "", order.landmark ? "Mo‘ljal: " + order.landmark : ""].filter(Boolean).join(", ") || order.address) + '</div>' +
+      '<div class="meta">Yetkazish: ' + (order.delivery_method === "self_pickup" ? "Sotuvchidan olib ketish" : "Kuryer") + ' · To‘lov: ' + (order.payment_method === "cash_on_delivery" ? "Yetkazilganda naqd" : "Sotuvchi bilan kelishiladi") + '</div>' +
+      (order.customer_note ? '<div class="meta">Izoh: ' + escapeHtml(order.customer_note) + '</div>' : '') +
+      '<div class="meta">' + order.items.map((item) => escapeHtml(item.name) + ' — ' + escapeHtml(item.quantity) + ' ' + escapeHtml(item.unit)).join('<br>') + '</div>' +
+      '<div class="meta"><b>Jami: ' + money(order.total) + '</b></div></div>' +
+      '<div class="actions"><label class="meta">Yetkazish holati <select data-order-status="' + order.id + '">' +
+        statuses.map((status) => '<option ' + (status === order.status ? 'selected' : '') + '>' + status + '</option>').join('') +
+      '</select></label></div>' +
+    '</article>'
+  ).join("");
+}
+async function loadProducts() {
+  products = await api("/api/seller/products");
+  const list = $("#productList");
+  if (!products.length) {
+    list.innerHTML = '<div class="empty">Hozircha e’lon yo‘q. Tasdiqlangan do‘koningizdan birinchi mahsulotni joylang.</div>';
+    return;
+  }
+  list.innerHTML = products.map((product) => {
+    const status = product.approval_status || "approved";
+    const image = product.image
+      ? '<img src="' + escapeHtml(product.image) + '" alt="' + escapeHtml(product.name) + '">'
+      : "MEVORA";
+    const controls = seller.status === "approved"
+      ? '<div class="product-actions"><button class="btn" data-edit="' + product.id + '" type="button">Tahrirlash</button><button class="btn danger" data-delete="' + product.id + '" type="button">Yashirish</button></div>'
+      : "";
+    return '<article class="product"><div class="thumb">' + image + '</div><div><h3>' + escapeHtml(product.name) + '</h3><div class="meta">' + escapeHtml(product.category) + ' · ' + escapeHtml(product.unit) + ' · ' + money(product.retail_price) + '</div><div class="meta">Holati: <span class="status ' + escapeHtml(status) + '">' + escapeHtml(status.toUpperCase()) + '</span></div></div>' + controls + '</article>';
+  }).join("");
+}
+function clearProductForm() {
+  $("#productForm").reset();
+  $("#productId").value = "";
+  $("#productStock").value = "100";
+  $("#productFormTitle").textContent = "Yangi mahsulot e’loni";
+}
+$("#cancelEdit").addEventListener("click", clearProductForm);
+$("#productList").addEventListener("click", async (event) => {
+  const editButton = event.target.closest("[data-edit]");
+  const deleteButton = event.target.closest("[data-delete]");
+  if (editButton) {
+    const product = products.find((item) => item.id === Number(editButton.dataset.edit));
+    if (!product) return;
+    $("#productId").value = product.id;
+    $("#productName").value = product.name;
+    $("#productCategory").value = product.category;
+    $("#productUnit").value = product.unit;
+    $("#productStock").value = product.stock;
+    $("#retailPrice").value = product.retail_price;
+    $("#wholesalePrice").value = product.wholesale_price;
+    $("#productDescription").value = product.description || "";
+    $("#productFormTitle").textContent = "Mahsulot e’lonini tahrirlash";
+    window.scrollTo({ top: $("#productFormPanel").offsetTop - 20, behavior: "smooth" });
+  }
+  if (deleteButton && confirm("Mahsulot e’loni yashirilsinmi?")) {
+    try {
+      await api("/api/seller/products/" + deleteButton.dataset.delete, { method: "DELETE" });
+      await loadProducts();
+      showMessage($("#productMessage"), "Mahsulot e’loni yashirildi.", "success");
+    } catch (error) {
+      showMessage($("#productMessage"), error.message, "error");
+    }
+  }
+});
+$("#productForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  try {
+    let image = products.find((item) => item.id === Number($("#productId").value))?.image || "";
+    const file = $("#productImage").files[0];
+    if (file) {
+      const formData = new FormData();
+      formData.append("file", file);
+      const upload = await api("/api/seller/upload", { method: "POST", body: formData });
+      image = upload.image;
+    }
+    const payload = {
+      name: $("#productName").value.trim(),
+      category: $("#productCategory").value,
+      unit: $("#productUnit").value,
+      stock: Number($("#productStock").value),
+      retail_price: Number($("#retailPrice").value),
+      wholesale_price: Number($("#wholesalePrice").value),
+      description: $("#productDescription").value.trim(),
+      image
+    };
+    const id = $("#productId").value;
+    await api(id ? "/api/seller/products/" + id : "/api/seller/products", {
+      method: id ? "PUT" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    clearProductForm();
+    await loadProducts();
+    showMessage($("#productMessage"), "E’lon moderatsiyaga yuborildi. Admin tasdig‘idan so‘ng katalogda ko‘rinadi.", "success");
+  } catch (error) {
+    showMessage($("#productMessage"), error.message, "error");
+  }
+});
+
+(async function init() {
+  if (!sessionStorage.getItem(tokenKey)) return showAuth();
+  try {
+    await loadDashboard();
+  } catch {
+    sessionStorage.removeItem(tokenKey);
+    showAuth();
+  }
+})();
+</script>
+</body>
+</html>
