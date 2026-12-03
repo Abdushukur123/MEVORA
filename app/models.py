@@ -18,6 +18,10 @@ class Seller(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     products: Mapped[list["Product"]] = relationship(back_populates="seller")
+    notifications: Mapped[list["SellerNotification"]] = relationship(
+        back_populates="seller",
+        cascade="all, delete-orphan",
+    )
 
 
 class Product(Base):
@@ -63,3 +67,18 @@ class Customer(Base):
     phone: Mapped[str] = mapped_column(String(40), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(300))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+
+class SellerNotification(Base):
+    __tablename__ = "seller_notifications"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    seller_id: Mapped[int] = mapped_column(ForeignKey("sellers.id"), index=True)
+    title: Mapped[str] = mapped_column(String(160))
+    message: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(40), default="info")
+    is_read: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    seller: Mapped[Seller] = relationship(back_populates="notifications")
