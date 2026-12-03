@@ -9,10 +9,13 @@ MEVORA — O‘zbekiston bozorida quritilgan mevalar va yong‘oqlar bo‘yicha 
 - Mijoz telefon/parol bilan ro‘yxatdan o‘tishi va kirishi mavjud.
 - Sotuvchi profili, telefon/parol bilan login, do‘kon tasdig‘i va sotuvchiga tegishli mahsulot e’lonlari qo‘shildi.
 - Sotuvchi kabineti `/seller` sahifasida ishlaydi; admin panelida sotuvchilar va e’lonlarni moderatsiya qilish oynalari bor.
-- Sotuvchi arizasi va e’lon holati o‘zgarganda kabinet ichida avtomatik bildirishnoma yaratiladi.
+- Sotuvchi arizasi, e’lon holati va yangi buyurtma kelganda kabinet ichida avtomatik bildirishnoma yaratiladi.
 - Eski products jadvaliga `seller_id` va `approval_status` ustunlari moslik migratsiyasi bilan qo‘shiladi; eski ma’lumotlar saqlanadi.
-- Premium landing page sotuvchi kabinetiga ulanadi.
-- Ko‘p sotuvchili buyurtma ajratish, Telegram/SMS xabarlari va onlayn to‘lov hali ulanmagan.
+- Premium landing page katalog, savat va buyurtma rasmiylashtirish oqimiga ulanadi; chakana/ulgurji tarif, kg/dona miqdor va ombor qoldig‘i tekshiriladi.
+- Buyurtma sotuvchilar bo‘yicha alohida sub-buyurtmalarga ajratiladi; sotuvchi yetkazish bosqichlarini o‘zgartiradi, xaridor esa telefon raqam orqali kuzatib, yetkazilgach qabul qilganini tasdiqlaydi.
+- Telegram xarid boti `bot.py` orqali katalog, savat, chakana/ulgurji narx, checkout, buyurtmalar tarixi va kuzatishni qo‘llaydi.
+- Telegram admin xabarnomasi `TELEGRAM_BOT_TOKEN` va `TELEGRAM_ADMIN_CHAT_ID` sozlangandagina yuboriladi.
+- Ko‘p sotuvchili payout/escrow, haqiqiy onlayn to‘lov va Telegram/SMS orqali sotuvchiga alohida xabarlar hali ulanmagan.
 - To‘lov provayderi ulanmagan. Xaridor puli platformada ushlab turiladi deb hozircha va’da qilinmasin.
 
 ## Amalga oshirish bosqichlari
@@ -61,4 +64,4 @@ MEVORA — O‘zbekiston bozorida quritilgan mevalar va yong‘oqlar bo‘yicha 
 `feature/marketplace-automation-foundation` tarmog‘ida seller model, seller autentifikatsiyasi, seller-owned product CRUD, admin moderatsiyasi, sotuvchi kabineti va ichki bildirishnomalar yozildi. Eski bazalar uchun schema mosligi, regressiya testlari va GitHub Actions test workflow qo‘shildi.
 
 ## Keyingi texnik vazifa
-Buyurtmalarni sotuvchilar bo‘yicha ajratish, xaridorning buyurtma tarixi va yetkazib berilganini tasdiqlash, shundan keyin Telegram xabarnomalari va to‘lov provayderi integratsiyasini alohida ishlab chiqish.
+To‘lov provayderi (marketplace/split-payment imkoniyati bilan) tanlash va test muhiti orqali integratsiya qilish; shuningdek sotuvchi Telegram akkauntini xavfsiz bog‘lash va Telegram orqali real buyurtma status xabarnomalarini yoqish.
