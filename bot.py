@@ -470,7 +470,26 @@ async def process_callback(
             if details:
                 text += "\n" + details
             await answer_callback(client, callback_id)
-            await send_message(client, chat_id, text)
+            markup = None
+            if result.get("status") == "Yetkazildi":
+                markup = {"inline_keyboard": [[
+                    {"text": "✅ Mahsulotni oldim", "callback_data": f"confirm:{order_id}"}
+                ]]}
+            await send_message(client, chat_id, text, markup)
+        elif payload.startswith("confirm:"):
+            order_id = int(payload.split(":", 1)[1])
+            entry = next((item for item in data.get("orders", []) if int(item["id"]) == order_id), None)
+            if not entry:
+                await answer_callback(client, callback_id, "Buyurtma topilmadi")
+                return
+            result = await api_request(
+                client,
+                "POST",
+                f"/api/orders/{order_id}/confirm",
+                params={"phone": entry["phone"]},
+            )
+            await answer_callback(client, callback_id, "Qabul qilinganligi belgilandi")
+            await send_message(client, chat_id, f"✅ Buyurtma #{order_id} qabul qilingan deb belgilandi. {result.get('message', '')}")
         else:
             await answer_callback(client, callback_id, "Bu amal topilmadi")
     except Exception as error:
