@@ -55,6 +55,11 @@
 <div class="dash-head"><h2 class="section-title">Bildirishnomalar</h2><button id="refreshNotifications" class="btn" type="button">Yangilash</button></div>
 <div id="notificationList" class="product-list"><div class="empty">Yuklanmoqda...</div></div>
 </div>
+<div class="panel">
+<div class="dash-head"><h2 class="section-title">Mening buyurtmalarim</h2><button id="refreshOrders" class="btn" type="button">Yangilash</button></div>
+<div id="sellerOrderList" class="product-list"><div class="empty">Yuklanmoqda...</div></div>
+<div class="note">Faqat sizning do‘koningiz mahsulotlari bo‘yicha buyurtmalar ko‘rsatiladi. Yetkazib berish holatini shu yerdan yangilang.</div>
+</div>
 <div id="productFormPanel" class="panel hidden">
 <h2 id="productFormTitle" class="form-title">Yangi mahsulot e’loni</h2>
 <form id="productForm">
@@ -84,7 +89,7 @@
 const $ = (selector) => document.querySelector(selector);
 const tokenKey = "mevora_seller_token";
 let seller = null;
-let products = [];
+let products = [];\nlet sellerOrders = [];
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (char) => ({
@@ -197,6 +202,22 @@ $("#refreshNotifications").addEventListener("click", async () => {
   try { await loadNotifications(); }
   catch (error) { showMessage($("#sellerMessage"), error.message, "error"); }
 });
+$("#refreshOrders").addEventListener("click", async () => {
+  try { await loadSellerOrders(); }
+  catch (error) { showMessage($("#sellerMessage"), error.message, "error"); }
+});
+$("#sellerOrderList").addEventListener("change", async (event) => {
+  const select = event.target.closest("[data-order-status]");
+  if (!select) return;
+  try {
+    await api("/api/seller/orders/" + select.dataset.orderStatus + "?status=" + encodeURIComponent(select.value), { method: "PATCH" });
+    await loadSellerOrders();
+    showMessage($("#sellerMessage"), "Buyurtma holati yangilandi.", "success");
+  } catch (error) {
+    showMessage($("#sellerMessage"), error.message, "error");
+    await loadSellerOrders();
+  }
+});
 $("#notificationList").addEventListener("click", async (event) => {
   const button = event.target.closest("[data-read]");
   if (!button) return;
@@ -210,7 +231,7 @@ $("#notificationList").addEventListener("click", async (event) => {
 async function loadDashboard() {
   seller = await api("/api/seller/me");
   showDashboard();
-  await Promise.all([loadProducts(), loadNotifications()]);
+  await Promise.all([loadProducts(), loadNotifications(), loadSellerOrders()]);
 }
 async function loadNotifications() {
   const notifications = await api("/api/seller/notifications");
@@ -226,6 +247,27 @@ async function loadNotifications() {
       '<div class="meta">' + escapeHtml(new Date(item.created_at).toLocaleString("uz-UZ")) +
       (item.is_read ? ' · O‘qilgan' : ' · Yangi') + '</div></div>' +
       (item.is_read ? '' : '<div class="product-actions"><button class="btn" data-read="' + item.id + '" type="button">O‘qildi</button></div>') +
+    '</article>'
+  ).join("");
+}
+async function loadSellerOrders() {
+  sellerOrders = await api("/api/seller/orders");
+  const list = $("#sellerOrderList");
+  if (!sellerOrders.length) {
+    list.innerHTML = '<div class="empty">Hozircha buyurtma kelmagan.</div>';
+    return;
+  }
+  const statuses = ["Yangi", "Qabul qilindi", "Tayyorlanmoqda", "Kuryerga berildi", "Yo‘lda", "Yetkazildi", "Bekor qilindi"];
+  list.innerHTML = sellerOrders.map((order) =>
+    '<article class="product" style="grid-template-columns:1fr">' +
+      '<div><h3>Buyurtma #' + order.order_id + ' <span class="status">' + escapeHtml(order.status) + '</span></h3>' +
+      '<div class="meta">Xaridor: ' + escapeHtml(order.customer_name) + ' · ' + escapeHtml(order.phone) + '</div>' +
+      '<div class="meta">Manzil: ' + escapeHtml(order.address) + '</div>' +
+      '<div class="meta">' + order.items.map((item) => escapeHtml(item.name) + ' — ' + escapeHtml(item.quantity) + ' ' + escapeHtml(item.unit)).join('<br>') + '</div>' +
+      '<div class="meta"><b>Jami: ' + money(order.total) + '</b></div></div>' +
+      '<div class="actions"><label class="meta">Yetkazish holati <select data-order-status="' + order.id + '">' +
+        statuses.map((status) => '<option ' + (status === order.status ? 'selected' : '') + '>' + status + '</option>').join('') +
+      '</select></label></div>' +
     '</article>'
   ).join("");
 }
