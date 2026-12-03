@@ -30,12 +30,16 @@ def make_token(username: str) -> str:
 
 
 def make_seller_token(seller_id: int) -> str:
+    try:
+        secret = _secret_key()
+    except RuntimeError:
+        raise HTTPException(status_code=503, detail="Server xavfsizlik kaliti sozlanmagan")
     payload = {
         "sub": str(seller_id),
         "role": "seller",
         "exp": datetime.now(timezone.utc) + timedelta(days=7),
     }
-    return jwt.encode(payload, _secret_key(), algorithm=ALGORITHM)
+    return jwt.encode(payload, secret, algorithm=ALGORITHM)
 
 
 def require_admin(token: str = Depends(oauth2_scheme)):
