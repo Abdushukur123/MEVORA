@@ -22,7 +22,9 @@ load_dotenv()
 from .database import Base, engine, get_db
 from .models import AppSetting, Customer, Order, Product, Seller, SellerNotification, SellerOrder
 from .auth import (
+    get_current_customer,
     get_current_seller,
+    get_optional_customer,
     make_seller_token,
     make_token,
     require_admin,
@@ -40,25 +42,46 @@ Base.metadata.create_all(bind=engine)
 def ensure_marketplace_schema() -> None:
     inspector = sa_inspect(engine)
     tables = set(inspector.get_table_names())
-    if "products" not in tables:
-        return
-
-    columns = {column["name"] for column in inspector.get_columns("products")}
     with engine.begin() as connection:
-        if "seller_id" not in columns:
-            connection.execute(
-                text("ALTER TABLE products ADD COLUMN seller_id INTEGER REFERENCES sellers(id)")
-            )
-        if "approval_status" not in columns:
-            connection.execute(
-                text(
-                    "ALTER TABLE products ADD COLUMN approval_status "
-                    "VARCHAR(20) NOT NULL DEFAULT 'approved'"
+        if "products" in tables:
+            product_columns = {column["name"] for column in inspector.get_columns("products")}
+            if "seller_id" not in product_columns:
+                connection.execute(
+                    text("ALTER TABLE products ADD COLUMN seller_id INTEGER REFERENCES sellers(id)")
                 )
+            if "approval_status" not in product_columns:
+                connection.execute(
+                    text(
+                        "ALTER TABLE products ADD COLUMN approval_status "
+                        "VARCHAR(20) NOT NULL DEFAULT 'approved'"
+                    )
+                )
+            connection.execute(
+                text("CREATE INDEX IF NOT EXISTS ix_products_seller_id ON products (seller_id)")
             )
-        connection.execute(
-            text("CREATE INDEX IF NOT EXISTS ix_products_seller_id ON products (seller_id)")
-        )
+
+        if "orders" in tables:
+            order_columns = {column["name"] for column in inspector.get_columns("orders")}
+            additions = {
+                "customer_id": "INTEGER",
+                "region": "VARCHAR(80) NOT NULL DEFAULT ''",
+                "district": "VARCHAR(80) NOT NULL DEFAULT ''",
+                "street": "VARCHAR(200) NOT NULL DEFAULT ''",
+                "house": "VARCHAR(40) NOT NULL DEFAULT ''",
+                "apartment": "VARCHAR(40) NOT NULL DEFAULT ''",
+                "landmark": "VARCHAR(160) NOT NULL DEFAULT ''",
+                "delivery_method": "VARCHAR(40) NOT NULL DEFAULT 'courier'",
+                "payment_method": "VARCHAR(40) NOT NULL DEFAULT 'cash_on_delivery'",
+                "customer_note": "TEXT NOT NULL DEFAULT ''",
+            }
+            for column_name, sql_type in additions.items():
+                if column_name not in order_columns:
+                    connection.execute(
+                        text(f"ALTER TABLE orders ADD COLUMN {column_name} {sql_type}")
+                    )
+            connection.execute(
+                text("CREATE INDEX IF NOT EXISTS ix_orders_customer_id ON orders (customer_id)")
+            )
 
 
 ensure_marketplace_schema()
@@ -108,8 +131,17 @@ class SellerLoginIn(BaseModel):
 class OrderIn(BaseModel):
     customer_name: str = Field(min_length=2, max_length=120)
     phone: str = Field(min_length=9, max_length=20)
-    address: str = Field(min_length=10, max_length=300)
-    price_type: str = "retail"
+    address: str = Field(default="", max_length=300)
+    region: str = Field(default="", max_length=80)
+    district: str = Field(default="", max_length=80)
+    street: str = Field(default="", max_length=200)
+    house: str = Field(default="", max_length=40)
+    apartment: str = Field(default="", max_length=40)
+    landmark: str = Field(default="", max_length=160)
+    delivery_method: Literal["courier", "self_pickup"] = "courier"
+    payment_method: Literal["cash_on_delivery", "seller_agreement"] = "cash_on_delivery"
+    customer_note: str = Field(default="", max_length=1000)
+    price_type: Literal["retail", "wholesale"] = "retail"
     items: list[dict] = Field(min_length=1, max_length=50)
 
 
@@ -372,6 +404,92 @@ def customer_login(data: dict, db: Session = Depends(get_db)):
             "full_name": customer.full_name,
             "phone": customer.phone,
         },
+    }
+
+
+@app.get("/api/customer/me")
+def customer_me(customer: Customer = Depends(get_current_customer)):
+    return {
+        "id": customer.id,
+        "full_name": customer.full_name,
+        "phone": customer.phone,
+    }
+
+
+@app.get("/api/customer/orders")
+def customer_orders(
+    customer: Customer = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+):
+    rows = (
+        db.query(Order)
+        .filter(Order.customer_id == customer.id)
+        .order_by(Order.id.desc())
+        .all()
+    )
+    result = []
+    for order in rows:
+        seller_parts = db.query(SellerOrder).filter(SellerOrder.order_id == order.id).all()
+        seller_statuses = []
+        for part in seller_parts:
+            seller = db.get(Seller, part.seller_id)
+            seller_statuses.append({
+                "seller": seller.shop_name if seller else "Sotuvchi",
+                "status": part.status,
+                "total": part.total,
+            })
+        result.append({
+            "id": order.id,
+            "customer_name": order.customer_name,
+            "phone": order.phone,
+            "address": order.address,
+            "region": order.region,
+            "district": order.district,
+            "street": order.street,
+            "house": order.house,
+            "apartment": order.apartment,
+            "landmark": order.landmark,
+            "delivery_method": order.delivery_method,
+            "payment_method": order.payment_method,
+            "customer_note": order.customer_note,
+            "items": json.loads(order.items_json),
+            "total": order.total,
+            "price_type": order.price_type,
+            "status": order.status,
+            "seller_orders": seller_statuses,
+            "created_at": order.created_at.isoformat(),
+        })
+    return result
+
+
+@app.get("/api/customer/orders/{order_id}")
+def customer_order_detail(
+    order_id: int,
+    customer: Customer = Depends(get_current_customer),
+    db: Session = Depends(get_db),
+):
+    order = db.get(Order, order_id)
+    if not order or order.customer_id != customer.id:
+        raise HTTPException(404, "Buyurtma topilmadi")
+    return {
+        "id": order.id,
+        "customer_name": order.customer_name,
+        "phone": order.phone,
+        "address": order.address,
+        "region": order.region,
+        "district": order.district,
+        "street": order.street,
+        "house": order.house,
+        "apartment": order.apartment,
+        "landmark": order.landmark,
+        "delivery_method": order.delivery_method,
+        "payment_method": order.payment_method,
+        "customer_note": order.customer_note,
+        "items": json.loads(order.items_json),
+        "total": order.total,
+        "price_type": order.price_type,
+        "status": order.status,
+        "created_at": order.created_at.isoformat(),
     }
 
 
@@ -709,10 +827,23 @@ def moderate_listing(pid: int, status: str, db: Session = Depends(get_db)):
 def create_order(
     data: OrderIn,
     background_tasks: BackgroundTasks,
+    customer: Customer | None = Depends(get_optional_customer),
     db: Session = Depends(get_db),
 ):
-    if not data.customer_name.strip() or not data.address.strip():
-        raise HTTPException(400, "Ism va to‘liq yetkazish manzilini kiriting")
+    detailed_parts = [
+        data.region.strip(),
+        data.district.strip(),
+        data.street.strip(),
+        ("Uy " + data.house.strip()) if data.house.strip() else "",
+        ("Xonadon " + data.apartment.strip()) if data.apartment.strip() else "",
+        ("Mo‘ljal: " + data.landmark.strip()) if data.landmark.strip() else "",
+    ]
+    detailed_address = ", ".join(part for part in detailed_parts if part)
+    full_address = detailed_address or data.address.strip()
+    if not data.customer_name.strip() or len(full_address) < 10:
+        raise HTTPException(400, "Ism-familiya va to‘liq yetkazish manzilini kiriting")
+    if len(full_address) > 300:
+        raise HTTPException(400, "Manzil 300 belgidan oshmasligi kerak")
     phone_digits = "".join(ch for ch in data.phone if ch.isdigit())
     if len(phone_digits) < 9 or len(phone_digits) > 13:
         raise HTTPException(400, "Telefon raqamini xalqaro yoki mahalliy formatda to‘g‘ri kiriting")
@@ -767,9 +898,19 @@ def create_order(
         raise HTTPException(400, "Savat bo‘sh")
 
     order = Order(
+        customer_id=customer.id if customer else None,
         customer_name=data.customer_name.strip(),
         phone=data.phone.strip(),
-        address=data.address.strip(),
+        address=full_address,
+        region=data.region.strip(),
+        district=data.district.strip(),
+        street=data.street.strip(),
+        house=data.house.strip(),
+        apartment=data.apartment.strip(),
+        landmark=data.landmark.strip(),
+        delivery_method=data.delivery_method,
+        payment_method=data.payment_method,
+        customer_note=data.customer_note.strip(),
         items_json=json.dumps(normalized, ensure_ascii=False),
         total=round(total, 2),
         price_type=data.price_type,
