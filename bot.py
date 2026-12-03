@@ -508,7 +508,7 @@ async def process_message(client: httpx.AsyncClient, message: dict[str, Any]) ->
     if text in {"🛍 Katalog", "/catalog"}:
         await send_categories(client, chat_id)
     elif text in {"🛒 Savat", "/cart"}:
-        await show_cart(client, chat_id, data)
+        await show_cart(client, chat_id, data, user_id)
     elif text in {"📦 Buyurtmalarim", "/orders"}:
         await show_orders(client, chat_id, data)
     elif text in {"ℹ️ Yordam", "/help"}:
