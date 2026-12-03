@@ -263,6 +263,7 @@ async def show_cart(
     total = 0.0
     rows = []
     valid_cart = {}
+    price_type = data.get("price_type", "retail")
     for product_id, raw_qty in cart.items():
         item = by_id.get(str(product_id))
         if not item:
@@ -272,7 +273,7 @@ async def show_cart(
             continue
         valid_cart[str(product_id)] = quantity
         unit = "kg" if item.get("unit") == "kg" else "dona"
-        price = float(item.get("retail_price", 0))
+        price = float(item.get("wholesale_price" if price_type == "wholesale" else "retail_price", 0))
         amount = price * quantity
         total += amount
         lines.append(
@@ -289,6 +290,10 @@ async def show_cart(
     if not lines:
         await send_message(client, chat_id, "🛒 Savatingiz bo‘sh. Katalogdan mahsulot tanlang.")
         return
+    rows.insert(0, [
+        {"text": ("✓ " if price_type == "retail" else "") + "Chakana", "callback_data": "price:retail"},
+        {"text": ("✓ " if price_type == "wholesale" else "") + "Ulgurji", "callback_data": "price:wholesale"},
+    ])
     rows.append([{"text": "✅ Buyurtmani rasmiylashtirish", "callback_data": "checkout"}])
     rows.append([{"text": "🛍 Katalogga qaytish", "callback_data": "main:catalog"}])
     text = "🛒 SAVATINGIZ\n\n" + "\n".join(lines) + f"\n\nJami: {money(total)}\n\nNarxlar hozircha chakana tarif bo‘yicha hisoblandi."
@@ -352,7 +357,7 @@ async def process_checkout_text(
             "customer_name": checkout["customer_name"],
             "phone": checkout["phone"],
             "address": checkout["address"],
-            "price_type": "retail",
+            "price_type": data.get("price_type", "retail"),
             "items": [
                 {"product_id": int(product_id), "quantity": float(quantity)}
                 for product_id, quantity in data.get("cart", {}).items()
@@ -418,6 +423,11 @@ async def process_callback(
             save_state(user_id, chat_id, data, "idle")
             await answer_callback(client, callback_id, "Savatga qo‘shildi")
             await send_message(client, chat_id, "✅ Mahsulot savatga qo‘shildi.", MAIN_KEYBOARD)
+        elif payload.startswith("price:"):
+            data["price_type"] = payload.split(":", 1)[1]
+            save_state(user_id, chat_id, data, "idle")
+            await answer_callback(client, callback_id, "Narx turi yangilandi")
+            await show_cart(client, chat_id, data, user_id)
         elif payload.startswith("cart:"):
             _, action, product_id = payload.split(":", 2)
             products = await api_request(client, "GET", "/api/products")
@@ -438,7 +448,7 @@ async def process_callback(
                         cart[product_id] = current
             save_state(user_id, chat_id, data, "idle")
             await answer_callback(client, callback_id, "Savat yangilandi")
-            await show_cart(client, chat_id, data)
+            await show_cart(client, chat_id, data, user_id)
         elif payload == "checkout":
             await answer_callback(client, callback_id)
             await start_checkout(client, chat_id, data, user_id)
