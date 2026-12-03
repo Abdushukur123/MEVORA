@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 load_dotenv()
 
 from .database import Base, engine, get_db
-from .models import Customer, Order, Product, Seller, SellerNotification, SellerOrder
+from .models import AppSetting, Customer, Order, Product, Seller, SellerNotification, SellerOrder
 from .auth import (
     get_current_seller,
     make_seller_token,
@@ -208,7 +208,9 @@ def seed() -> None:
 
     db = SessionLocal()
     try:
-        samples = [
+        seed_marker = db.get(AppSetting, "dry_fruit_catalog_v1")
+        if seed_marker is None:
+            samples = [
             ("Turshak premium", "Quritilgan o‘rik", "kg", 68000, 59000),
             ("Qora mayiz", "Mayiz", "kg", 52000, 45000),
             ("Sariq mayiz", "Mayiz", "kg", 48000, 42000),
@@ -232,23 +234,24 @@ def seed() -> None:
             ("Yer yong‘oq", "Yong‘oqlar", "kg", 42000, 36000),
             ("Xurmo qadoq", "Qadoqlangan mahsulot", "dona", 35000, 30000),
         ]
-        existing_names = {
-            row[0] for row in db.query(Product.name).filter(Product.seller_id.is_(None)).all()
-        }
-        for name, category, unit, retail, wholesale in samples:
-            if name not in existing_names:
-                db.add(
-                    Product(
-                        name=name,
-                        category=category,
-                        unit=unit,
-                        retail_price=retail,
-                        wholesale_price=wholesale,
-                        description="MEVORA namunaviy katalogi. Bu narxlarni admin haqiqiy takliflar bilan almashtirishi kerak.",
-                        approval_status="approved",
+            existing_names = {
+                row[0] for row in db.query(Product.name).filter(Product.seller_id.is_(None)).all()
+            }
+            for name, category, unit, retail, wholesale in samples:
+                if name not in existing_names:
+                    db.add(
+                        Product(
+                            name=name,
+                            category=category,
+                            unit=unit,
+                            retail_price=retail,
+                            wholesale_price=wholesale,
+                            description="MEVORA namunaviy katalogi. Bu narxlarni admin haqiqiy takliflar bilan almashtirishi kerak.",
+                            approval_status="approved",
+                        )
                     )
-                )
-        db.commit()
+            db.add(AppSetting(key="dry_fruit_catalog_v1", value="seeded"))
+            db.commit()
     finally:
         db.close()
 
