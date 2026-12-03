@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Literal
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.security import OAuth2PasswordRequestForm
@@ -141,6 +141,36 @@ def notify_seller(
             kind=kind,
         )
     )
+
+
+def send_telegram_admin_order(order_id: int, total: float, customer_name: str, phone: str) -> None:
+    token = os.getenv("TELEGRAM_BOT_TOKEN") or os.getenv("BOT_TOKEN")
+    chat_id = os.getenv("TELEGRAM_ADMIN_CHAT_ID")
+    if not token or not chat_id:
+        return
+    try:
+        import httpx
+        response = httpx.post(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            json={
+                "chat_id": chat_id,
+                "text": (
+                    f"🛒 MEVORA: yangi buyurtma #{order_id}\\n"
+                    f"Xaridor: {customer_name}\\n"
+                    f"Telefon: {phone}\\n"
+                    f"Jami: {money_for_alert(total)} so‘m"
+                ),
+            },
+            timeout=5.0,
+        )
+        response.raise_for_status()
+    except Exception as error:
+        # Order creation must remain successful even if Telegram is unavailable.
+        print(f"MEVORA Telegram admin alert failed: {error}")
+
+
+def money_for_alert(value: float) -> str:
+    return f"{int(round(value)):,}".replace(",", " ")
 
 
 def product_dict(product: Product) -> dict:
@@ -672,7 +702,11 @@ def moderate_listing(pid: int, status: str, db: Session = Depends(get_db)):
 
 
 @app.post("/api/orders")
-def create_order(data: OrderIn, db: Session = Depends(get_db)):
+def create_order(
+    data: OrderIn,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
     if not data.customer_name.strip() or not data.address.strip():
         raise HTTPException(400, "Ism va to‘liq yetkazish manzilini kiriting")
     phone_digits = "".join(ch for ch in data.phone if ch.isdigit())
@@ -764,6 +798,13 @@ def create_order(data: OrderIn, db: Session = Depends(get_db)):
     except Exception:
         db.rollback()
         raise
+    background_tasks.add_task(
+        send_telegram_admin_order,
+        order.id,
+        order.total,
+        order.customer_name,
+        order.phone,
+    )
     return {
         "ok": True,
         "order_id": order.id,
