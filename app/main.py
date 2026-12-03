@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 load_dotenv()
 
 from .database import Base, engine, get_db
-from .models import Customer, Order, Product, Seller
+from .models import Customer, Order, Product, Seller, SellerNotification
 from .auth import (
     get_current_seller,
     make_seller_token,
@@ -124,6 +124,23 @@ def seller_dict(seller: Seller) -> dict:
         "status": seller.status,
         "created_at": seller.created_at.isoformat(),
     }
+
+
+def notify_seller(
+    db: Session,
+    seller_id: int,
+    title: str,
+    message: str,
+    kind: str = "info",
+) -> None:
+    db.add(
+        SellerNotification(
+            seller_id=seller_id,
+            title=title,
+            message=message,
+            kind=kind,
+        )
+    )
 
 
 def product_dict(product: Product) -> dict:
@@ -329,6 +346,14 @@ def register_seller(data: SellerRegisterIn, db: Session = Depends(get_db)):
     )
     db.add(seller)
     try:
+        db.flush()
+        notify_seller(
+            db,
+            seller.id,
+            "Arizangiz qabul qilindi",
+            "Do‘kon ma’lumotlari admin tekshiruviga yuborildi. Natija shu kabinetda ko‘rinadi.",
+            "application",
+        )
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -360,6 +385,45 @@ def seller_login(data: SellerLoginIn, db: Session = Depends(get_db)):
 @app.get("/api/seller/me")
 def seller_me(seller: Seller = Depends(get_current_seller)):
     return seller_dict(seller)
+
+
+@app.get("/api/seller/notifications")
+def seller_notifications(
+    seller: Seller = Depends(get_current_seller),
+    db: Session = Depends(get_db),
+):
+    rows = (
+        db.query(SellerNotification)
+        .filter(SellerNotification.seller_id == seller.id)
+        .order_by(SellerNotification.id.desc())
+        .limit(50)
+        .all()
+    )
+    return [
+        {
+            "id": notification.id,
+            "title": notification.title,
+            "message": notification.message,
+            "kind": notification.kind,
+            "is_read": notification.is_read,
+            "created_at": notification.created_at.isoformat(),
+        }
+        for notification in rows
+    ]
+
+
+@app.patch("/api/seller/notifications/{notification_id}/read")
+def mark_seller_notification_read(
+    notification_id: int,
+    seller: Seller = Depends(get_current_seller),
+    db: Session = Depends(get_db),
+):
+    notification = db.get(SellerNotification, notification_id)
+    if not notification or notification.seller_id != seller.id:
+        raise HTTPException(404, "Bildirishnoma topilmadi")
+    notification.is_read = True
+    db.commit()
+    return {"ok": True}
 
 
 @app.get("/api/seller/products")
@@ -534,6 +598,19 @@ def admin_set_seller_status(
     if not seller:
         raise HTTPException(404, "Sotuvchi topilmadi")
     seller.status = status
+    titles = {
+        "approved": "Do‘koningiz tasdiqlandi",
+        "rejected": "Do‘kon arizasi rad etildi",
+        "suspended": "Do‘kon faoliyati to‘xtatildi",
+        "pending": "Do‘kon holati yangilandi",
+    }
+    messages = {
+        "approved": "Tabriklaymiz! Endi mahsulot e’lonlarini joylashingiz mumkin.",
+        "rejected": "Arizangiz tasdiqlanmadi. Batafsil ma’lumot uchun MEVORA administratori bilan bog‘laning.",
+        "suspended": "Do‘kon faoliyati vaqtincha to‘xtatildi. Yordam uchun administratorga murojaat qiling.",
+        "pending": "Do‘koningiz qayta tekshiruv holatiga o‘tkazildi.",
+    }
+    notify_seller(db, seller.id, titles[status], messages[status], "seller_status")
     db.commit()
     return {"ok": True, "status": seller.status}
 
@@ -561,6 +638,17 @@ def moderate_listing(pid: int, status: str, db: Session = Depends(get_db)):
         raise HTTPException(409, "Avval sotuvchining do‘konini tasdiqlang")
     product.approval_status = status
     product.active = status == "approved"
+    notify_seller(
+        db,
+        seller.id,
+        "Mahsulot e’loni holati yangilandi",
+        (
+            f"“{product.name}” e’loni katalogda chop etildi."
+            if status == "approved"
+            else f"“{product.name}” e’loni rad etildi. Ma’lumotlarni tuzatib qayta yuborishingiz mumkin."
+        ),
+        "listing_" + status,
+    )
     db.commit()
     return {"ok": True, "approval_status": product.approval_status}
 
