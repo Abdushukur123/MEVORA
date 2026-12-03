@@ -211,29 +211,30 @@ def seed() -> None:
         seed_marker = db.get(AppSetting, "dry_fruit_catalog_v1")
         if seed_marker is None:
             samples = [
-            ("Turshak premium", "Quritilgan o‘rik", "kg", 68000, 59000),
-            ("Qora mayiz", "Mayiz", "kg", 52000, 45000),
-            ("Sariq mayiz", "Mayiz", "kg", 48000, 42000),
-            ("Oq mayiz", "Mayiz", "kg", 55000, 48000),
-            ("Quritilgan olxo‘ri", "Quritilgan mevalar", "kg", 60000, 52000),
-            ("Quritilgan anjir", "Quritilgan mevalar", "kg", 95000, 84000),
-            ("Quritilgan xurmo", "Quritilgan mevalar", "kg", 72000, 64000),
-            ("Quritilgan olma", "Quritilgan mevalar", "kg", 58000, 50000),
-            ("Quritilgan nok", "Quritilgan mevalar", "kg", 65000, 57000),
-            ("Quritilgan shaftoli", "Quritilgan mevalar", "kg", 70000, 61000),
-            ("Quritilgan gilos", "Quritilgan mevalar", "kg", 115000, 100000),
-            ("Quritilgan olcha", "Quritilgan mevalar", "kg", 105000, 92000),
-            ("Quritilgan banan", "Quritilgan mevalar", "kg", 88000, 76000),
-            ("Quritilgan mango", "Quritilgan mevalar", "kg", 135000, 120000),
-            ("Quritilgan ananas", "Quritilgan mevalar", "kg", 145000, 128000),
-            ("Bodom mag‘zi", "Yong‘oqlar", "kg", 115000, 102000),
-            ("Pista", "Yong‘oqlar", "kg", 145000, 130000),
-            ("Yong‘oq mag‘zi", "Yong‘oqlar", "kg", 125000, 110000),
-            ("Funduk", "Yong‘oqlar", "kg", 160000, 145000),
-            ("Keshyu", "Yong‘oqlar", "kg", 155000, 138000),
-            ("Yer yong‘oq", "Yong‘oqlar", "kg", 42000, 36000),
-            ("Xurmo qadoq", "Qadoqlangan mahsulot", "dona", 35000, 30000),
-        ]
+                ("Turshak premium", "Quritilgan o‘rik", "kg", 68000, 59000),
+                ("Qora mayiz", "Mayiz", "kg", 52000, 45000),
+                ("Sariq mayiz", "Mayiz", "kg", 48000, 42000),
+                ("Oq mayiz", "Mayiz", "kg", 55000, 48000),
+                ("Quritilgan olxo‘ri", "Quritilgan mevalar", "kg", 60000, 52000),
+                ("Quritilgan anjir", "Quritilgan mevalar", "kg", 95000, 84000),
+                ("Quritilgan xurmo", "Quritilgan mevalar", "kg", 72000, 64000),
+                ("Quritilgan olma", "Quritilgan mevalar", "kg", 58000, 50000),
+                ("Quritilgan nok", "Quritilgan mevalar", "kg", 65000, 57000),
+                ("Quritilgan shaftoli", "Quritilgan mevalar", "kg", 70000, 61000),
+                ("Quritilgan gilos", "Quritilgan mevalar", "kg", 115000, 100000),
+                ("Quritilgan olcha", "Quritilgan mevalar", "kg", 105000, 92000),
+                ("Quritilgan banan", "Quritilgan mevalar", "kg", 88000, 76000),
+                ("Quritilgan mango", "Quritilgan mevalar", "kg", 135000, 120000),
+                ("Quritilgan ananas", "Quritilgan mevalar", "kg", 145000, 128000),
+                ("Bodom mag‘zi", "Yong‘oqlar", "kg", 115000, 102000),
+                ("Pista", "Yong‘oqlar", "kg", 145000, 130000),
+                ("Yong‘oq mag‘zi", "Yong‘oqlar", "kg", 125000, 110000),
+                ("Funduk", "Yong‘oqlar", "kg", 160000, 145000),
+                ("Keshyu", "Yong‘oqlar", "kg", 155000, 138000),
+                ("Yer yong‘oq", "Yong‘oqlar", "kg", 42000, 36000),
+                ("Xurmo qadoq", "Qadoqlangan mahsulot", "dona", 35000, 30000),
+            ]
+
             existing_names = {
                 row[0] for row in db.query(Product.name).filter(Product.seller_id.is_(None)).all()
             }
