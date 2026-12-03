@@ -299,6 +299,11 @@ def seller_portal():
     return FileResponse(ROOT / "static" / "seller.html")
 
 
+@app.get("/buyer")
+def buyer_portal():
+    return FileResponse(ROOT / "static" / "buyer.html")
+
+
 def admin_page():
     return FileResponse(ROOT / "app" / "admin.html")
 
