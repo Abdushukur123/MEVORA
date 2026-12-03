@@ -296,7 +296,7 @@ async def show_cart(
     ])
     rows.append([{"text": "✅ Buyurtmani rasmiylashtirish", "callback_data": "checkout"}])
     rows.append([{"text": "🛍 Katalogga qaytish", "callback_data": "main:catalog"}])
-    text = "🛒 SAVATINGIZ\\n\\n" + "\\n".join(lines) + f"\\n\\nJami ({'ulgurji' if price_type == 'wholesale' else 'chakana'}): {money(total)}"
+    text = "🛒 SAVATINGIZ\n\n" + "\n".join(lines) + f"\n\nJami ({'ulgurji' if price_type == 'wholesale' else 'chakana'}): {money(total)}"
     await send_message(client, chat_id, text, {"inline_keyboard": rows})
 
 
