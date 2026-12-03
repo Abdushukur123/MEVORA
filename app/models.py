@@ -1,23 +1,49 @@
-from sqlalchemy import String, Integer, Float, Boolean, DateTime, Text
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy import String, Integer, Float, Boolean, DateTime, Text, ForeignKey
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 from datetime import datetime
 from .database import Base
 
+
+class Seller(Base):
+    __tablename__ = "sellers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    shop_name: Mapped[str] = mapped_column(String(160), unique=True, index=True)
+    owner_name: Mapped[str] = mapped_column(String(120))
+    phone: Mapped[str] = mapped_column(String(40), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(300))
+    description: Mapped[str] = mapped_column(Text, default="")
+    region: Mapped[str] = mapped_column(String(80), default="")
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+    products: Mapped[list["Product"]] = relationship(back_populates="seller")
+
+
 class Product(Base):
     __tablename__ = "products"
+
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String(160))
     category: Mapped[str] = mapped_column(String(80), default="Quritilgan mevalar")
     description: Mapped[str] = mapped_column(Text, default="")
-    unit: Mapped[str] = mapped_column(String(20), default="kg") # kg yoki dona
+    unit: Mapped[str] = mapped_column(String(20), default="kg")  # kg yoki dona
     retail_price: Mapped[float] = mapped_column(Float, default=0)
     wholesale_price: Mapped[float] = mapped_column(Float, default=0)
     image: Mapped[str] = mapped_column(String(300), default="")
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     stock: Mapped[float] = mapped_column(Float, default=100)
+    # Nullable keeps existing MEVORA sample/admin products compatible.
+    seller_id: Mapped[int | None] = mapped_column(ForeignKey("sellers.id"), nullable=True, index=True)
+    # Legacy catalogue entries remain approved; seller submissions start pending.
+    approval_status: Mapped[str] = mapped_column(String(20), default="approved", nullable=False)
+
+    seller: Mapped[Seller | None] = relationship(back_populates="products")
+
 
 class Order(Base):
     __tablename__ = "orders"
+
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     customer_name: Mapped[str] = mapped_column(String(120))
     phone: Mapped[str] = mapped_column(String(40))
@@ -31,6 +57,7 @@ class Order(Base):
 
 class Customer(Base):
     __tablename__ = "customers"
+
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     full_name: Mapped[str] = mapped_column(String(120))
     phone: Mapped[str] = mapped_column(String(40), unique=True, index=True)
