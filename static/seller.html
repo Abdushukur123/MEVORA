@@ -51,6 +51,10 @@
 </div>
 <div id="sellerMessage" class="msg hidden" aria-live="polite"></div>
 </div>
+<div class="panel">
+<div class="dash-head"><h2 class="section-title">Bildirishnomalar</h2><button id="refreshNotifications" class="btn" type="button">Yangilash</button></div>
+<div id="notificationList" class="product-list"><div class="empty">Yuklanmoqda...</div></div>
+</div>
 <div id="productFormPanel" class="panel hidden">
 <h2 id="productFormTitle" class="form-title">Yangi mahsulot e’loni</h2>
 <form id="productForm">
@@ -189,10 +193,41 @@ $("#logout").addEventListener("click", () => {
   seller = null;
   showAuth();
 });
+$("#refreshNotifications").addEventListener("click", async () => {
+  try { await loadNotifications(); }
+  catch (error) { showMessage($("#sellerMessage"), error.message, "error"); }
+});
+$("#notificationList").addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-read]");
+  if (!button) return;
+  try {
+    await api("/api/seller/notifications/" + button.dataset.read + "/read", { method: "PATCH" });
+    await loadNotifications();
+  } catch (error) {
+    showMessage($("#sellerMessage"), error.message, "error");
+  }
+});
 async function loadDashboard() {
   seller = await api("/api/seller/me");
   showDashboard();
-  await loadProducts();
+  await Promise.all([loadProducts(), loadNotifications()]);
+}
+async function loadNotifications() {
+  const notifications = await api("/api/seller/notifications");
+  const list = $("#notificationList");
+  if (!notifications.length) {
+    list.innerHTML = '<div class="empty">Hozircha bildirishnoma yo‘q.</div>';
+    return;
+  }
+  list.innerHTML = notifications.map((item) =>
+    '<article class="product" style="' + (item.is_read ? 'opacity:.72' : 'border-color:#c9a66a') + '">' +
+      '<div class="thumb">✦</div><div><h3>' + escapeHtml(item.title) + '</h3>' +
+      '<div class="meta">' + escapeHtml(item.message) + '</div>' +
+      '<div class="meta">' + escapeHtml(new Date(item.created_at).toLocaleString("uz-UZ")) +
+      (item.is_read ? ' · O‘qilgan' : ' · Yangi') + '</div></div>' +
+      (item.is_read ? '' : '<div class="product-actions"><button class="btn" data-read="' + item.id + '" type="button">O‘qildi</button></div>') +
+    '</article>'
+  ).join("");
 }
 async function loadProducts() {
   products = await api("/api/seller/products");
