@@ -60,6 +60,8 @@ Standart login nomi `.env` ichidagi `ADMIN_USERNAME`, standart parol esa siz o�
 - `PUT /api/seller/products/{id}` — o‘z e’lonini tahrirlash; qayta moderatsiyaga yuboriladi.
 - `DELETE /api/seller/products/{id}` — e’lonni yashirish.
 - `POST /api/seller/upload` — mahsulot rasmi yuklash (5 MB gacha).
+- `GET /api/seller/notifications` — avtomatik bildirishnomalarni olish.
+- `PATCH /api/seller/notifications/{id}/read` — bildirishnomani o‘qilgan deb belgilash.
 
 ## Admin moderatsiya API
 - `GET /api/admin/sellers` — sotuvchilar ro‘yxati.
@@ -68,7 +70,7 @@ Standart login nomi `.env` ichidagi `ADMIN_USERNAME`, standart parol esa siz o�
 - `PATCH /api/admin/listings/{id}/moderation?status=approved` — e’lonni tasdiqlash (yoki rejected).
 
 ## Hozircha ulanmagan xizmatlar
-- Telegram / SMS xabarnomalari.
+- Telegram / SMS xabarnomalari; hozircha sotuvchi kabinetida avtomatik ichki bildirishnomalar ishlaydi.
 - Onlayn to‘lov, escrow yoki split-payment.
 - Ko‘p sotuvchili savatni alohida sotuvchi buyurtmalariga ajratish.
 - Avtomatik reyting va chegirma algoritmlari.
