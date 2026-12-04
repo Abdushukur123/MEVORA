@@ -247,7 +247,7 @@ def test_checkout_splits_seller_order_and_allows_delivery_confirmation(client: T
     assert len(tracking_token) >= 40
     tracked = client.get(
         f"/api/orders/{order_id}/track",
-        params={"tracking_token": tracking_token},
+        headers={"X-Order-Tracking": tracking_token},
     )
     # A phone number and sequential order ID are not sufficient to reveal order details.
     denied = client.get(
@@ -260,7 +260,7 @@ def test_checkout_splits_seller_order_and_allows_delivery_confirmation(client: T
 
     confirmed = client.post(
         f"/api/orders/{order_id}/confirm",
-        params={"tracking_token": tracking_token},
+        headers={"X-Order-Tracking": tracking_token},
     )
     assert confirmed.status_code == 200
     assert confirmed.json()["status"] == "Xaridor tasdiqladi"
