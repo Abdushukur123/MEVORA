@@ -243,16 +243,24 @@ def test_checkout_splits_seller_order_and_allows_delivery_confirmation(client: T
         )
         assert changed.status_code == 200
 
+    tracking_token = placed.json()["tracking_token"]
+    assert len(tracking_token) >= 40
     tracked = client.get(
+        f"/api/orders/{order_id}/track",
+        params={"tracking_token": tracking_token},
+    )
+    # A phone number and sequential order ID are not sufficient to reveal order details.
+    denied = client.get(
         f"/api/orders/{order_id}/track",
         params={"phone": "+998901234567"},
     )
+    assert denied.status_code == 404
     assert tracked.status_code == 200
     assert tracked.json()["seller_orders"][0]["status"] == "Yetkazildi"
 
     confirmed = client.post(
         f"/api/orders/{order_id}/confirm",
-        params={"phone": "+998901234567"},
+        params={"tracking_token": tracking_token},
     )
     assert confirmed.status_code == 200
     assert confirmed.json()["status"] == "Xaridor tasdiqladi"
@@ -353,3 +361,32 @@ def test_buyer_account_receives_its_own_order_history(client: TestClient):
 
     unauthorized = client.get("/api/customer/orders")
     assert unauthorized.status_code == 401
+
+
+def test_security_headers_and_customer_login_throttling(client: TestClient):
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["X-Frame-Options"] == "DENY"
+    assert "frame-ancestors 'none'" in response.headers["Content-Security-Policy"]
+
+    for _ in range(6):
+        failed = client.post(
+            "/api/customer/login",
+            json={"phone": "+998901234599", "password": "wrong-password"},
+        )
+        assert failed.status_code == 401
+    blocked = client.post(
+        "/api/customer/login",
+        json={"phone": "+998901234599", "password": "wrong-password"},
+    )
+    assert blocked.status_code == 429
+
+
+def test_admin_access_token_requires_admin_role(client: TestClient):
+    admin = admin_headers(client)
+    assert client.get("/api/admin/orders", headers=admin).status_code == 200
+    seller = register_seller(client, "Xavfsiz Savdo", "+998901110055")
+    seller_headers = {"Authorization": f"Bearer {seller['access_token']}"}
+    denied = client.get("/api/admin/orders", headers=seller_headers)
+    assert denied.status_code == 401
