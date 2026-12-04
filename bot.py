@@ -446,7 +446,7 @@ async def process_checkout_text(
         orders.append({
             "id": result["order_id"],
             "total": result["total"],
-            "phone": checkout["phone"],
+            "tracking_token": result["tracking_token"],
         })
         data["cart"] = {}
         data["checkout"] = {}
@@ -556,11 +556,14 @@ async def process_callback(
             if not entry:
                 await answer_callback(client, callback_id, "Buyurtma topilmadi")
                 return
+            if not entry.get("tracking_token"):
+                await answer_callback(client, callback_id, "Bu eski buyurtmada xavfsiz kuzatuv kodi yo‘q.")
+                return
             result = await api_request(
                 client,
                 "GET",
                 f"/api/orders/{order_id}/track",
-                params={"phone": entry["phone"]},
+                headers={"X-Order-Tracking": entry["tracking_token"]},
             )
             statuses = result.get("seller_orders") or []
             details = "\n".join(f"• {item['seller']}: {item['status']}" for item in statuses)
@@ -580,11 +583,14 @@ async def process_callback(
             if not entry:
                 await answer_callback(client, callback_id, "Buyurtma topilmadi")
                 return
+            if not entry.get("tracking_token"):
+                await answer_callback(client, callback_id, "Bu eski buyurtmada xavfsiz tasdiqlash kodi yo‘q.")
+                return
             result = await api_request(
                 client,
                 "POST",
                 f"/api/orders/{order_id}/confirm",
-                params={"phone": entry["phone"]},
+                headers={"X-Order-Tracking": entry["tracking_token"]},
             )
             await answer_callback(client, callback_id, "Qabul qilinganligi belgilandi")
             await send_message(client, chat_id, f"✅ Buyurtma #{order_id} qabul qilingan deb belgilandi. {result.get('message', '')}")

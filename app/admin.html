@@ -6,6 +6,18 @@
 <style>
 :root{--green:#173f32;--gold:#c9a66a;--paper:#fffdf7;--bg:#f5f2e9;--ink:#23372d;--muted:#758278;--line:#e8e2d7;--red:#a33b32}
 *{box-sizing:border-box}body{font-family:Arial,sans-serif;background:var(--bg);color:var(--ink);margin:0;padding:25px}main{max-width:1250px;margin:auto}a{color:var(--green)}section{background:white;padding:20px;border:1px solid var(--line);border-radius:13px;margin:16px 0}input,select,textarea,button{padding:10px;border:1px solid #ddd;border-radius:7px;margin:4px;font:inherit}button{background:var(--green);color:white;cursor:pointer}button.secondary{background:#fff;color:var(--green)}button.danger{background:#fff;color:var(--red);border-color:#e6c6c2}button.gold{background:var(--gold);color:var(--green);border-color:var(--gold)}table{width:100%;border-collapse:collapse;min-width:700px}td,th{text-align:left;padding:10px;border-bottom:1px solid #eee;font-size:13px;vertical-align:top}th{color:#6c786f;font-size:11px;text-transform:uppercase;letter-spacing:.06em}.table-wrap{overflow-x:auto}.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}small,.muted{color:var(--muted)}h1,h2{color:var(--green)}h2{font-family:Georgia,serif;font-weight:500}.status{display:inline-block;padding:5px 8px;background:#f2ead9;color:#7c602e;font-size:10px;border-radius:4px}.status.approved{background:#e7f1e7;color:#2d6b3a}.status.rejected,.status.suspended{background:#f7e8e5;color:var(--red)}.section-head{display:flex;justify-content:space-between;gap:10px;align-items:center}.notice{font-size:12px;padding:10px;background:#f4efdf;margin:10px 0}.notice.error{background:#f8e8e5;color:var(--red)}@media(max-width:650px){body{padding:12px}section{padding:13px}}
+
+/* Consistent MEVORA admin visual language */
+html{scroll-behavior:smooth}body{background:radial-gradient(ellipse at 90% 0%,#d9c69a55,transparent 36%),var(--bg)}
+main{animation:adminIn .6s ease both}
+@keyframes adminIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+section{border-radius:4px;box-shadow:0 14px 40px #18372a0b;transition:box-shadow .25s,border-color .25s}
+section:hover{border-color:#d4c29e;box-shadow:0 18px 48px #18372a12}
+input,select,textarea,button{border-radius:2px;transition:border-color .2s,box-shadow .2s,transform .2s}
+input:focus,select:focus,textarea:focus{outline:0;border-color:#b9975d;box-shadow:0 0 0 3px #c9a66a22}
+button:hover{transform:translateY(-1px);box-shadow:0 8px 20px #102b2022}
+:focus-visible{outline:2px solid #b28b4e;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 </style>
 </head>
 <body><main>

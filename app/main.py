@@ -4,23 +4,24 @@ import json
 import os
 import secrets
 import shutil
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
 from dotenv import load_dotenv
-from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel, Field
-from sqlalchemy import inspect as sa_inspect, or_, text
+from sqlalchemy import inspect as sa_inspect, or_, text, update as sql_update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 load_dotenv()
 
 from .database import Base, engine, get_db
-from .models import AppSetting, Customer, Order, Product, Seller, SellerNotification, SellerOrder
+from .models import AuthAttempt, AppSetting, Customer, Order, Product, Seller, SellerNotification, SellerOrder
 from .auth import (
     get_current_customer,
     get_current_seller,
@@ -64,6 +65,7 @@ def ensure_marketplace_schema() -> None:
             order_columns = {column["name"] for column in inspector.get_columns("orders")}
             additions = {
                 "customer_id": "INTEGER",
+                "tracking_token_hash": "VARCHAR(64)",
                 "region": "VARCHAR(80) NOT NULL DEFAULT ''",
                 "district": "VARCHAR(80) NOT NULL DEFAULT ''",
                 "street": "VARCHAR(200) NOT NULL DEFAULT ''",
@@ -87,6 +89,30 @@ def ensure_marketplace_schema() -> None:
 ensure_marketplace_schema()
 
 app = FastAPI(title="MEVORA Marketplace API")
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+    response.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; "
+        "form-action 'self'; script-src 'self' 'unsafe-inline'; "
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+        "font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https:; "
+        "connect-src 'self'",
+    )
+    if request.url.scheme == "https":
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    if request.url.path.startswith("/api/") or request.url.path in {"/buyer", "/seller"}:
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Pragma"] = "no-cache"
+    return response
+
 app.mount("/static", StaticFiles(directory=ROOT / "static"), name="static")
 app.mount("/uploads", StaticFiles(directory=UPLOADS), name="uploads")
 
@@ -128,6 +154,22 @@ class SellerLoginIn(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+class CustomerRegisterIn(BaseModel):
+    full_name: str = Field(min_length=2, max_length=120)
+    phone: str = Field(min_length=7, max_length=40)
+    password: str = Field(min_length=8, max_length=128)
+
+
+class CustomerLoginIn(BaseModel):
+    phone: str = Field(min_length=7, max_length=40)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class OrderItemIn(BaseModel):
+    product_id: int = Field(gt=0)
+    quantity: float = Field(gt=0, le=1000)
+
+
 class OrderIn(BaseModel):
     customer_name: str = Field(min_length=2, max_length=120)
     phone: str = Field(min_length=9, max_length=20)
@@ -142,7 +184,7 @@ class OrderIn(BaseModel):
     payment_method: Literal["cash_on_delivery", "seller_agreement"] = "cash_on_delivery"
     customer_note: str = Field(default="", max_length=1000)
     price_type: Literal["retail", "wholesale"] = "retail"
-    items: list[dict] = Field(min_length=1, max_length=50)
+    items: list[OrderItemIn] = Field(min_length=1, max_length=50)
 
 
 def seller_dict(seller: Seller) -> dict:
@@ -203,6 +245,65 @@ def send_telegram_admin_order(order_id: int, total: float, customer_name: str, p
 
 def money_for_alert(value: float) -> str:
     return f"{int(round(value)):,}".replace(",", " ")
+
+def auth_fingerprint(request: Request, scope: str, identity: str) -> str:
+    client_ip = request.client.host if request.client else "unknown"
+    material = f"{scope}|{identity.strip().lower()}|{client_ip}".encode("utf-8")
+    throttle_key = (os.getenv("SECRET_KEY") or "mevora-local-throttle-key").encode("utf-8")
+    return hmac.new(throttle_key, material, hashlib.sha256).hexdigest()
+
+
+def enforce_auth_limit(
+    db: Session,
+    request: Request,
+    scope: str,
+    identity: str,
+    maximum: int = 6,
+    window_seconds: int = 900,
+) -> str:
+    fingerprint = auth_fingerprint(request, scope, identity)
+    now = datetime.utcnow()
+    cutoff = now - timedelta(seconds=window_seconds)
+    db.query(AuthAttempt).filter(
+        AuthAttempt.attempted_at < now - timedelta(days=2)
+    ).delete(synchronize_session=False)
+    recent = (
+        db.query(AuthAttempt)
+        .filter(
+            AuthAttempt.fingerprint == fingerprint,
+            AuthAttempt.attempted_at >= cutoff,
+        )
+        .count()
+    )
+    if recent >= maximum:
+        raise HTTPException(
+            status_code=429,
+            detail="Juda ko‘p urinish. Biroz kutib, qayta urinib ko‘ring.",
+            headers={"Retry-After": str(window_seconds)},
+        )
+    db.add(AuthAttempt(fingerprint=fingerprint))
+    db.commit()
+    return fingerprint
+
+
+def clear_auth_attempts(db: Session, fingerprint: str) -> None:
+    db.query(AuthAttempt).filter(AuthAttempt.fingerprint == fingerprint).delete(synchronize_session=False)
+    db.commit()
+
+
+def can_access_order(
+    order: Order,
+    tracking_token: str | None,
+    customer: Customer | None,
+) -> bool:
+    if customer is not None and order.customer_id == customer.id:
+        return True
+    if tracking_token and order.tracking_token_hash:
+        supplied_hash = hashlib.sha256(tracking_token.encode("utf-8")).hexdigest()
+        return hmac.compare_digest(supplied_hash, order.tracking_token_hash)
+    return False
+
+
 
 
 def product_dict(product: Product) -> dict:
@@ -317,13 +418,21 @@ if ADMIN_PATH:
 
 
 @app.post("/api/login")
-def login(form: OAuth2PasswordRequestForm = Depends()):
+def login(
+    request: Request,
+    form: OAuth2PasswordRequestForm = Depends(),
+    db: Session = Depends(get_db),
+):
     admin_username = os.getenv("ADMIN_USERNAME")
     admin_password = os.getenv("ADMIN_PASSWORD")
     if not admin_username or not admin_password or not os.getenv("SECRET_KEY"):
         raise HTTPException(status_code=503, detail="Admin login serverda sozlanmagan")
-    if form.username != admin_username or form.password != admin_password:
+    fingerprint = enforce_auth_limit(db, request, "admin-login", "admin", maximum=6, window_seconds=900)
+    username_ok = hmac.compare_digest(form.username.encode("utf-8"), admin_username.encode("utf-8"))
+    password_ok = hmac.compare_digest(form.password.encode("utf-8"), admin_password.encode("utf-8"))
+    if not (username_ok and password_ok):
         raise HTTPException(status_code=401, detail="Login yoki parol noto‘g‘ri")
+    clear_auth_attempts(db, fingerprint)
     return {"access_token": make_token(form.username), "token_type": "bearer"}
 
 
@@ -361,25 +470,27 @@ def make_customer_token(customer: Customer) -> str:
 
 
 @app.post("/api/register")
-def register_customer(data: dict, db: Session = Depends(get_db)):
-    full_name = str(data.get("full_name", "")).strip()
-    phone = str(data.get("phone", "")).strip()
-    password = str(data.get("password", ""))
-    if len(full_name) < 2 or len(full_name) > 120:
-        raise HTTPException(400, "Ism-familiyani to‘g‘ri kiriting")
-    if len(phone) < 7 or len(phone) > 40:
-        raise HTTPException(400, "Telefon raqamini to‘g‘ri kiriting")
-    if len(password) < 8:
-        raise HTTPException(400, "Parol kamida 8 ta belgidan iborat bo‘lsin")
+def register_customer(
+    data: CustomerRegisterIn,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    enforce_auth_limit(db, request, "customer-register", "all", maximum=5, window_seconds=3600)
+    full_name = data.full_name.strip()
+    phone = data.phone.strip()
     if db.query(Customer).filter(Customer.phone == phone).first():
         raise HTTPException(409, "Bu telefon raqam bilan akkaunt mavjud")
     customer = Customer(
         full_name=full_name,
         phone=phone,
-        password_hash=hash_customer_password(password),
+        password_hash=hash_customer_password(data.password),
     )
     db.add(customer)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Bu telefon raqam bilan akkaunt mavjud")
     db.refresh(customer)
     return {
         "ok": True,
@@ -394,12 +505,19 @@ def register_customer(data: dict, db: Session = Depends(get_db)):
 
 
 @app.post("/api/customer/login")
-def customer_login(data: dict, db: Session = Depends(get_db)):
-    phone = str(data.get("phone", "")).strip()
-    password = str(data.get("password", ""))
+def customer_login(
+    data: CustomerLoginIn,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    phone = data.phone.strip()
+    fingerprint = enforce_auth_limit(
+        db, request, "customer-login", phone, maximum=6, window_seconds=900
+    )
     customer = db.query(Customer).filter(Customer.phone == phone).first()
-    if not customer or not verify_customer_password(password, customer.password_hash):
+    if not customer or not verify_customer_password(data.password, customer.password_hash):
         raise HTTPException(401, "Telefon raqam yoki parol noto‘g‘ri")
+    clear_auth_attempts(db, fingerprint)
     return {
         "ok": True,
         "access_token": make_customer_token(customer),
@@ -499,7 +617,12 @@ def customer_order_detail(
 
 
 @app.post("/api/seller/register")
-def register_seller(data: SellerRegisterIn, db: Session = Depends(get_db)):
+def register_seller(
+    data: SellerRegisterIn,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    enforce_auth_limit(db, request, "seller-register", "all", maximum=4, window_seconds=3600)
     shop_name = data.shop_name.strip()
     owner_name = data.owner_name.strip()
     phone = data.phone.strip()
@@ -544,11 +667,19 @@ def register_seller(data: SellerRegisterIn, db: Session = Depends(get_db)):
 
 
 @app.post("/api/seller/login")
-def seller_login(data: SellerLoginIn, db: Session = Depends(get_db)):
+def seller_login(
+    data: SellerLoginIn,
+    request: Request,
+    db: Session = Depends(get_db),
+):
     phone = data.phone.strip()
+    fingerprint = enforce_auth_limit(
+        db, request, "seller-login", phone, maximum=6, window_seconds=900
+    )
     seller = db.query(Seller).filter(Seller.phone == phone).first()
     if not seller or not verify_customer_password(data.password, seller.password_hash):
         raise HTTPException(401, "Telefon raqam yoki parol noto‘g‘ri")
+    clear_auth_attempts(db, fingerprint)
     return {
         "ok": True,
         "access_token": make_seller_token(seller.id),
@@ -674,23 +805,33 @@ def seller_delete_product(
     return {"ok": True}
 
 
+async def store_uploaded_image(file: UploadFile, prefix: str) -> str:
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in {".jpg", ".jpeg", ".png", ".webp"}:
+        raise HTTPException(400, "Faqat JPG, PNG yoki WEBP rasm")
+    content = await file.read(5 * 1024 * 1024 + 1)
+    if len(content) > 5 * 1024 * 1024:
+        raise HTTPException(413, "Rasm hajmi 5 MB dan oshmasligi kerak")
+    valid = (
+        (ext in {".jpg", ".jpeg"} and content.startswith(bytes.fromhex("FFD8FF")))
+        or (ext == ".png" and content.startswith(bytes.fromhex("89504E470D0A1A0A")))
+        or (ext == ".webp" and content[:4] == b"RIFF" and content[8:12] == b"WEBP")
+    )
+    if not valid:
+        raise HTTPException(415, "Fayl kengaytmasi va haqiqiy rasm formati mos emas")
+    name = f"{prefix}_{secrets.token_hex(16)}{ext}"
+    destination = UPLOADS / name
+    destination.write_bytes(content)
+    return f"/uploads/{name}"
+
+
 @app.post("/api/seller/upload")
-def seller_upload(
+async def seller_upload(
     file: UploadFile = File(...),
     seller: Seller = Depends(require_approved_seller),
 ):
-    ext = Path(file.filename or "").suffix.lower()
-    if ext not in [".jpg", ".jpeg", ".png", ".webp"]:
-        raise HTTPException(400, "Faqat JPG, PNG yoki WEBP rasm")
-    file.file.seek(0, os.SEEK_END)
-    size = file.file.tell()
-    file.file.seek(0)
-    if size > 5 * 1024 * 1024:
-        raise HTTPException(413, "Rasm hajmi 5 MB dan oshmasligi kerak")
-    name = f"seller_{seller.id}_{secrets.token_hex(8)}{ext}"
-    with (UPLOADS / name).open("wb") as output:
-        shutil.copyfileobj(file.file, output)
-    return {"image": f"/uploads/{name}"}
+    image = await store_uploaded_image(file, f"seller_{seller.id}")
+    return {"image": image}
 
 
 @app.get("/api/products")
@@ -740,19 +881,9 @@ def delete_product(pid: int, db: Session = Depends(get_db)):
 
 
 @app.post("/api/upload", dependencies=[Depends(require_admin)])
-def upload(file: UploadFile = File(...)):
-    ext = Path(file.filename or "").suffix.lower()
-    if ext not in [".jpg", ".jpeg", ".png", ".webp"]:
-        raise HTTPException(400, "Faqat JPG, PNG yoki WEBP rasm")
-    file.file.seek(0, os.SEEK_END)
-    size = file.file.tell()
-    file.file.seek(0)
-    if size > 5 * 1024 * 1024:
-        raise HTTPException(413, "Rasm hajmi 5 MB dan oshmasligi kerak")
-    name = f"product_{secrets.token_hex(8)}{ext}"
-    with (UPLOADS / name).open("wb") as output:
-        shutil.copyfileobj(file.file, output)
-    return {"image": f"/uploads/{name}"}
+async def upload(file: UploadFile = File(...)):
+    image = await store_uploaded_image(file, "product")
+    return {"image": image}
 
 
 @app.get("/api/admin/sellers", dependencies=[Depends(require_admin)])
@@ -857,13 +988,8 @@ def create_order(
 
     requested: dict[int, float] = {}
     for item in data.items:
-        try:
-            product_id = int(item.get("product_id", 0))
-            quantity = float(item.get("quantity", 0))
-        except (TypeError, ValueError):
-            raise HTTPException(400, "Savatdagi mahsulot yoki miqdor xato")
-        if product_id <= 0 or quantity <= 0 or quantity > 1000:
-            raise HTTPException(400, "Savatdagi mahsulot yoki miqdor xato")
+        product_id = item.product_id
+        quantity = float(item.quantity)
         requested[product_id] = requested.get(product_id, 0.0) + quantity
 
     normalized = []
@@ -902,8 +1028,11 @@ def create_order(
     if not normalized:
         raise HTTPException(400, "Savat bo‘sh")
 
+    tracking_token = secrets.token_urlsafe(32)
+    tracking_token_hash = hashlib.sha256(tracking_token.encode("utf-8")).hexdigest()
     order = Order(
         customer_id=customer.id if customer else None,
+        tracking_token_hash=tracking_token_hash,
         customer_name=data.customer_name.strip(),
         phone=data.phone.strip(),
         address=full_address,
@@ -942,7 +1071,18 @@ def create_order(
                 "new_order",
             )
         for product, quantity in touched_products:
-            product.stock -= quantity
+            reservation = db.execute(
+                sql_update(Product)
+                .where(
+                    Product.id == product.id,
+                    Product.stock >= quantity,
+                    Product.active.is_(True),
+                    Product.approval_status == "approved",
+                )
+                .values(stock=Product.stock - quantity)
+            )
+            if reservation.rowcount != 1:
+                raise HTTPException(409, f"{product.name}: qoldiq boshqa buyurtma bilan band qilindi")
         db.commit()
         db.refresh(order)
     except Exception:
@@ -960,19 +1100,21 @@ def create_order(
         "order_id": order.id,
         "total": order.total,
         "payment_status": "not_connected",
+        "tracking_token": tracking_token,
         "message": "Buyurtma qabul qilindi. Onlayn to‘lov hali ulanmagan; to‘lov va yetkazish shartlari MEVORA orqali kelishiladi.",
     }
 
 
 @app.get("/api/orders/{order_id}/track")
-def track_order(order_id: int, phone: str, db: Session = Depends(get_db)):
+def track_order(
+    order_id: int,
+    tracking_token: str | None = Header(default=None, alias="X-Order-Tracking"),
+    customer: Customer | None = Depends(get_optional_customer),
+    db: Session = Depends(get_db),
+):
     order = db.get(Order, order_id)
-    if not order:
-        raise HTTPException(404, "Buyurtma topilmadi")
-    supplied = "".join(ch for ch in phone if ch.isdigit())
-    actual = "".join(ch for ch in order.phone if ch.isdigit())
-    if len(supplied) < 9 or supplied != actual:
-        raise HTTPException(404, "Buyurtma topilmadi yoki telefon raqam mos emas")
+    if not order or not can_access_order(order, tracking_token, customer):
+        raise HTTPException(404, "Buyurtma topilmadi yoki kuzatish huquqi tasdiqlanmadi")
     suborders = db.query(SellerOrder).filter(SellerOrder.order_id == order.id).all()
     seller_statuses = []
     for item in suborders:
@@ -992,15 +1134,18 @@ def track_order(order_id: int, phone: str, db: Session = Depends(get_db)):
 
 
 @app.post("/api/orders/{order_id}/confirm")
-def confirm_order_received(order_id: int, phone: str, db: Session = Depends(get_db)):
+def confirm_order_received(
+    order_id: int,
+    tracking_token: str | None = Header(default=None, alias="X-Order-Tracking"),
+    customer: Customer | None = Depends(get_optional_customer),
+    db: Session = Depends(get_db),
+):
     order = db.get(Order, order_id)
-    if not order:
-        raise HTTPException(404, "Buyurtma topilmadi")
-    supplied = "".join(ch for ch in phone if ch.isdigit())
-    actual = "".join(ch for ch in order.phone if ch.isdigit())
-    if len(supplied) < 9 or supplied != actual:
-        raise HTTPException(404, "Buyurtma topilmadi yoki telefon raqam mos emas")
+    if not order or not can_access_order(order, tracking_token, customer):
+        raise HTTPException(404, "Buyurtma topilmadi yoki tasdiqlash huquqi tasdiqlanmadi")
     suborders = db.query(SellerOrder).filter(SellerOrder.order_id == order.id).all()
+    if order.status == "Xaridor tasdiqladi":
+        return {"ok": True, "status": order.status, "message": "Buyurtma avval tasdiqlangan."}
     if suborders and (
         any(item.status not in {"Yetkazildi", "Bekor qilindi"} for item in suborders)
         or not any(item.status == "Yetkazildi" for item in suborders)
