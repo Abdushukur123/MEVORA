@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Literal
 
 from dotenv import load_dotenv
-from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.security import OAuth2PasswordRequestForm
@@ -261,7 +261,11 @@ def enforce_auth_limit(
     window_seconds: int = 900,
 ) -> str:
     fingerprint = auth_fingerprint(request, scope, identity)
-    cutoff = datetime.utcnow() - timedelta(seconds=window_seconds)
+    now = datetime.utcnow()
+    cutoff = now - timedelta(seconds=window_seconds)
+    db.query(AuthAttempt).filter(
+        AuthAttempt.attempted_at < now - timedelta(days=2)
+    ).delete(synchronize_session=False)
     recent = (
         db.query(AuthAttempt)
         .filter(
@@ -1103,7 +1107,7 @@ def create_order(
 @app.get("/api/orders/{order_id}/track")
 def track_order(
     order_id: int,
-    tracking_token: str | None = None,
+    tracking_token: str | None = Header(default=None, alias="X-Order-Tracking"),
     customer: Customer | None = Depends(get_optional_customer),
     db: Session = Depends(get_db),
 ):
@@ -1131,7 +1135,7 @@ def track_order(
 @app.post("/api/orders/{order_id}/confirm")
 def confirm_order_received(
     order_id: int,
-    tracking_token: str | None = None,
+    tracking_token: str | None = Header(default=None, alias="X-Order-Tracking"),
     customer: Customer | None = Depends(get_optional_customer),
     db: Session = Depends(get_db),
 ):
