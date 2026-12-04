@@ -249,7 +249,8 @@ def money_for_alert(value: float) -> str:
 def auth_fingerprint(request: Request, scope: str, identity: str) -> str:
     client_ip = request.client.host if request.client else "unknown"
     material = f"{scope}|{identity.strip().lower()}|{client_ip}".encode("utf-8")
-    return hashlib.sha256(material).hexdigest()
+    throttle_key = (os.getenv("SECRET_KEY") or "mevora-local-throttle-key").encode("utf-8")
+    return hmac.new(throttle_key, material, hashlib.sha256).hexdigest()
 
 
 def enforce_auth_limit(
