@@ -255,6 +255,11 @@ def test_checkout_splits_seller_order_and_allows_delivery_confirmation(client: T
         params={"phone": "+998901234567"},
     )
     assert denied.status_code == 404
+    wrong_token = client.get(
+        f"/api/orders/{order_id}/track",
+        headers={"X-Order-Tracking": "not-the-secret-token"},
+    )
+    assert wrong_token.status_code == 404
     assert tracked.status_code == 200
     assert tracked.json()["seller_orders"][0]["status"] == "Yetkazildi"
 
@@ -358,6 +363,11 @@ def test_buyer_account_receives_its_own_order_history(client: TestClient):
     other_history = client.get("/api/customer/orders", headers=other_headers)
     assert other_history.status_code == 200
     assert other_history.json() == []
+    cannot_confirm_another_customers_order = client.post(
+        f"/api/orders/{order_id}/confirm",
+        headers=other_headers,
+    )
+    assert cannot_confirm_another_customers_order.status_code == 404
 
     unauthorized = client.get("/api/customer/orders")
     assert unauthorized.status_code == 401
@@ -390,3 +400,13 @@ def test_admin_access_token_requires_admin_role(client: TestClient):
     seller_headers = {"Authorization": f"Bearer {seller['access_token']}"}
     denied = client.get("/api/admin/orders", headers=seller_headers)
     assert denied.status_code == 401
+
+
+def test_image_upload_rejects_fake_image_signature(client: TestClient):
+    admin = admin_headers(client)
+    response = client.post(
+        "/api/upload",
+        headers=admin,
+        files={"file": ("fake.jpg", b"<html>not an image</html>", "image/jpeg")},
+    )
+    assert response.status_code == 415
