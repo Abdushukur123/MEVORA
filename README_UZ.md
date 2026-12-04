@@ -130,3 +130,16 @@ Sotuvchilar faqat o‘zlariga tegishli buyurtma qismini ko‘radi va holatini ya
 - Karta to‘lovi ulanmagan; to‘lov holati alohida ravishda “ulanmagan” deb qaytariladi.
 
 Eski ma’lumotlar bazalariga buyurtma uchun yangi xaridor/manzil ustunlari avtomatik qo‘shiladi; mavjud buyurtmalar o‘chirib yuborilmaydi.
+
+
+## Xavfsizlik qatlamlari
+
+- Admin JWT tokenida alohida `admin` roli tekshiriladi; admin paroli taqqoslanishi constant-time usulda bajariladi.
+- Admin, xaridor va sotuvchi kirish urinishlari hamda ro‘yxatdan o‘tishlar IP/akkaunt bo‘yicha vaqtinchalik cheklanadi. Cheklov yozuvlarida xom IP yoki telefon raqami emas, SHA-256 fingerprint saqlanadi; 48 soatdan eski urinishlar keyingi so‘rovda tozalanadi.
+- Buyurtma kuzatuvi ketma-ket buyurtma raqami va telefon bilan ochilmaydi. Buyurtma yaratilganda tasodifiy maxfiy kod beriladi; bazada uning xeshi saqlanadi, veb va Telegram mijozlari kodni `X-Order-Tracking` headerida yuboradi. Xaridor akkaunti esa faqat o‘z buyurtmalariga kira oladi.
+- Ombor qoldig‘i ma’lumotlar bazasida shartli atomar kamaytiriladi; parallel buyurtmalar bir xil qoldiqni ortiqcha sotib yubormasligi uchun qo‘shimcha tekshiruv bor.
+- Mahsulot rasmlari 5 MB bilan cheklanadi, kengaytma bilan birga fayl imzosi ham tekshiriladi.
+- Xavfsizlik response headerlari, clickjacking himoyasi, HTTPS uchun HSTS va API/shaxsiy sahifalar uchun no-cache siyosati qo‘llanadi.
+- Xaridor va sotuvchi JWT tokenlari `sessionStorage` da saqlanadi, brauzer doimiy `localStorage` ida emas.
+
+**Muhim cheklovlar:** hech bir web-ilova uchun “100% yoki mukammal xavfsizlik” kafolatlanmaydi. Hozirgi HTML sahifalarda eski inline JavaScript borligi sabab CSP `unsafe-inline` ni ham ruxsat qiladi; keyingi kuchaytirish bosqichida skriptlarni alohida fayllarga yoki nonce asosidagi qat’iy CSP ga o‘tkazish kerak. Telefon/SMS OTP, WAF, tashqi Redis rate-limit, to‘lov provayderi, escrow va avtomatik payout hali ulanmagan. Ishga tushirishdan oldin kuchli `SECRET_KEY`, noyob admin paroli, PostgreSQL backup va Render Environment sozlamalarini tekshiring. Eski guest buyurtmalarida maxfiy tracking kodi bo‘lmasa, ular yangi token usulida kuzatilmaydi; xaridor akkauntiga bog‘langan buyurtmalar kabinetda ko‘rinadi.
