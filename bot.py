@@ -563,7 +563,7 @@ async def process_callback(
                 client,
                 "GET",
                 f"/api/orders/{order_id}/track",
-                params={"tracking_token": entry["tracking_token"]},
+                headers={"X-Order-Tracking": entry["tracking_token"]},
             )
             statuses = result.get("seller_orders") or []
             details = "\n".join(f"• {item['seller']}: {item['status']}" for item in statuses)
@@ -590,7 +590,7 @@ async def process_callback(
                 client,
                 "POST",
                 f"/api/orders/{order_id}/confirm",
-                params={"tracking_token": entry["tracking_token"]},
+                headers={"X-Order-Tracking": entry["tracking_token"]},
             )
             await answer_callback(client, callback_id, "Qabul qilinganligi belgilandi")
             await send_message(client, chat_id, f"✅ Buyurtma #{order_id} qabul qilingan deb belgilandi. {result.get('message', '')}")
