@@ -27,7 +27,11 @@ def _secret_key() -> str:
 
 
 def make_token(username: str) -> str:
-    payload = {"sub": username, "exp": datetime.now(timezone.utc) + timedelta(hours=12)}
+    payload = {
+        "sub": username,
+        "role": "admin",
+        "exp": datetime.now(timezone.utc) + timedelta(hours=12),
+    }
     return jwt.encode(payload, _secret_key(), algorithm=ALGORITHM)
 
 
@@ -48,6 +52,8 @@ def require_admin(token: str = Depends(oauth2_scheme)):
     try:
         payload = jwt.decode(token, _secret_key(), algorithms=[ALGORITHM])
         username = payload.get("sub")
+        if payload.get("role") != "admin":
+            raise ValueError("invalid role")
         if not os.getenv("ADMIN_USERNAME") or username != os.getenv("ADMIN_USERNAME"):
             raise ValueError("invalid admin")
         return username
